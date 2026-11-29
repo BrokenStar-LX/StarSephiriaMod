@@ -22,7 +22,7 @@ namespace SPMod.ModContent
             if (instance.fromType == EDamageFromType.Magic)
             {
                 instance.elementalType = EDamageElementalType.Chaos;
-                instance.SetCustomColor(true, EffectConstant.ChaosColor);
+                instance.SetCustomColor(true, ChaosColor);
             }
         }
 

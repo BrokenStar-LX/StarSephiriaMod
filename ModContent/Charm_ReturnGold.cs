@@ -61,7 +61,7 @@ namespace SPMod.ModContent
                     return;
                 }
                 Player.savableParameters.Add("ReturnGold/" + socialID);
-                if(Player.GetCustomStatUnsafe(TextFile.ReturnCoin) <= 0) Player.AddCustomStatUnsafe(TextFile.ReturnCoin, 1);
+                if(Player.GetCustomStatUnsafe(ModText.ReturnCoin) <= 0) Player.AddCustomStatUnsafe(ModText.ReturnCoin, 1);
             }
         }
 

@@ -7,7 +7,6 @@ namespace SPMod.ModContent
 {
     public class ComboEffect_WindSword : ComboEffectBase
     {
-        public const string ItemKey = "WindSword";
         public int ActivateComboCount = 2;
         public float RemoveDelay = 0.2f;
         public LocalizedString CreateEffectString = new("ModComboEffect_WindSword_Create");
@@ -22,8 +21,9 @@ namespace SPMod.ModContent
         {
             base.OnRequestComboData(avatar, elements);
             string EffectText = CreateEffectString.ToString();
-            if (LoadModContent.GetModItem.TryGetValue(ItemKey, out ItemEntity WindSword) && WindSword != null)
-                EffectText = EffectText.Replace("{ITEMNAME}", WindSword.Name);
+            ItemEntity? WindSwordItem = LoadModContent.WindSword.Item;
+            if (WindSwordItem != null)
+                EffectText = EffectText.Replace("{ITEMNAME}", WindSwordItem.Name);
             elements.Add(new ComboEffectElement
             {
                 comboCount = ActivateComboCount,
@@ -54,8 +54,9 @@ namespace SPMod.ModContent
         {
             if (isRemoving) return;
             if (Networkavatar is not PlayerAvatar Player || Player.Inventory == null) return;
-            if (!LoadModContent.GetModItem.TryGetValue(ItemKey, out ItemEntity WindSword) || WindSword == null) return;
-            if (!HasWindSword(Player.Inventory, WindSword)) return;
+            ItemEntity? WindSwordItem = LoadModContent.WindSword.Item;
+            if (WindSwordItem == null) return;
+            if (!HasWindSword(Player.Inventory, WindSwordItem)) return;
             isRemoving = true;
             Player.StartCoroutine(RemoveRoutine(this, Player, categoryName, RemoveDelay));
         }
@@ -73,16 +74,17 @@ namespace SPMod.ModContent
             {
                 yield return null;
                 if (!NetworkServer.active || !isEnabled || comboCount < ActivateComboCount) yield break;
-                if (!LoadModContent.GetModItem.TryGetValue(ItemKey, out ItemEntity WindSword) || WindSword == null) yield break;
+                ItemEntity? WindSwordItem = LoadModContent.WindSword.Item;
+                if (WindSwordItem == null) yield break;
 
                 GridInventory Inventory = Player.Inventory;
-                if (HasWindSword(Inventory, WindSword)) yield break;
+                if (HasWindSword(Inventory, WindSwordItem)) yield break;
                 if (!Inventory.HasEmptySlot(out _)) yield break;
 
                 int InstanceID = ItemDatabase.GenerateInstanceID(new System.Random());
                 using (new GridInventory.Permission(Inventory))
                 {
-                    Inventory.LocalAddItem(InstanceID, WindSword.id, 1, 0, true, false);
+                    Inventory.LocalAddItem(InstanceID, WindSwordItem.id, 1, 0, true, false);
                 }
             }
             finally
@@ -106,21 +108,22 @@ namespace SPMod.ModContent
                 yield return new WaitForSeconds(Delay);
                 if (!NetworkServer.active || Player == null) yield break;
 
-                if (Player.Inventory.FindComboEffect(CategoryName) is ComboEffect_WindSword Current && Current.isEnabled && Current.comboCount >= Current.ActivateComboCount)
+                if (Player.GetComboEffect<ComboEffect_WindSword>(CategoryName) is ComboEffect_WindSword Current && Current.isEnabled && Current.comboCount >= Current.ActivateComboCount)
                     yield break;
 
-                if (!LoadModContent.GetModItem.TryGetValue(ItemKey, out ItemEntity WindSword) || WindSword == null) yield break;
+                ItemEntity? WindSwordItem = LoadModContent.WindSword.Item;
+                if (WindSwordItem == null) yield break;
                 GridInventory Inventory = Player.Inventory;
-                if (!HasWindSword(Inventory, WindSword)) yield break;
+                if (!HasWindSword(Inventory, WindSwordItem)) yield break;
 
                 using (new GridInventory.Permission(Inventory))
                 {
-                    if (Inventory.HasItem(WindSword, out sbyte X, out sbyte Y, out _))
+                    if (Inventory.HasItem(WindSwordItem, out sbyte X, out sbyte Y, out _))
                         Inventory.ForceRemoveItem(X, Y);
                 }
                 foreach (KeyValuePair<sbyte, ItemMetadata> SubBag in new List<KeyValuePair<sbyte, ItemMetadata>>(Inventory.subBagMatrix))
                 {
-                    if (SubBag.Value.entityID == WindSword.id)
+                    if (SubBag.Value.entityID == WindSwordItem.id)
                         Inventory.ServerDecreaseSubBagItemQuantity(SubBag.Key, SubBag.Value.quantity);
                 }
             }

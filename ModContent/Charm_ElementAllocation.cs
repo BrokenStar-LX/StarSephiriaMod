@@ -1,4 +1,4 @@
-﻿using SPMod.Tool;
+using SPMod.Tool;
 using System.Collections.Generic;
 
 namespace SPMod.ModContent
@@ -9,7 +9,7 @@ namespace SPMod.ModContent
         public override Loc.KeywordValue[] BuildKeywords(UnitAvatar avatar, int level, int virtualLevelOffset, bool showAllLevel, bool ignoreAvatarStatus)
         {
             float Mult = ValueByLevel.SafeRandomAccess(LevelToIdx(level)) * 0.01f;
-            if (Tools.CostumeSkinUse(avatar.Name, "WhiteRabbit_2", false))
+            if (ModTools.CostumeSkinUse(avatar.Name, "WhiteRabbit_2", false))
             {
                 Mult *= 1.25f;
             }
@@ -22,15 +22,15 @@ namespace SPMod.ModContent
         protected override void OnEnabledEffect()
         {
             base.OnEnabledEffect();
-            StarSephiriaPatches.OnUpdateHighestElemental += OnUpdateHighestElemental;
+            StarToolBox.ElementBonus.OnUpdated += OnUpdateHighestElemental;
             LoadInstance();
         }
 
         protected override void OnDisabledEffect()
         {
             base.OnDisabledEffect();
-            StarSephiriaPatches.OnUpdateHighestElemental -= OnUpdateHighestElemental;
-            if (NetworkAvatar) StarSephiriaPatches.UnitAvatar_Patches.RefreshElementalBonus(NetworkAvatar);
+            StarToolBox.ElementBonus.OnUpdated -= OnUpdateHighestElemental;
+            if (NetworkAvatar) StarToolBox.ElementBonus.Refresh(NetworkAvatar);
         }
 
         protected override void OnUpdate()
@@ -47,7 +47,7 @@ namespace SPMod.ModContent
         {
             int MaxValue = Tools.BaseOrigStatToMax(NetworkAvatar);
             TwoMaxValue = 0;
-            foreach (var key in EffectConstant.BaseStatsName)
+            foreach (var key in BaseStatsName)
             {
                 int Value = NetworkAvatar.customStats.GetValueOrDefault(key, 0);
                 if (Value < MaxValue && TwoMaxValue < Value)
@@ -63,16 +63,16 @@ namespace SPMod.ModContent
                 GetTwoMaxValue(out int TwoMaxStatusValue);
                 if (TwoMaxStatusValue <= 0) return;
                 Dictionary<string, int> StatusList = [];
-                foreach (var key in EffectConstant.BaseStatsName)
+                foreach (var key in BaseStatsName)
                 {
                     int Value = NetworkAvatar.customStats.GetValueOrDefault(key, 0);
                     if (Value == TwoMaxStatusValue)
                         StatusList[key] = Value;
                 }
                 if (StatusList.Count <= 0) return;
-                int ElementalDamage = NetworkAvatar.highestElementalBonus + StarSephiriaMod.PartyStats.ElementalDamage;
+                int ElementalDamage = NetworkAvatar.highestElementalBonus + NetworkAvatar.GetCustomStatUnsafe(TextFile.HighestElemental);
                 float Mult = ValueByLevel.SafeRandomAccess(CurrentLevelToIdx()) * 0.01f;
-                if (Tools.CostumeSkinUse(NetworkAvatar.Name, "WhiteRabbit_2", false))
+                if (ModTools.CostumeSkinUse(NetworkAvatar.Name, "WhiteRabbit_2", false))
                 {
                     Mult *= 1.25f;
                 }

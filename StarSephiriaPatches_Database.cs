@@ -1,4 +1,4 @@
-﻿using FMOD.Studio;
+using FMOD.Studio;
 using HarmonyLib;
 using HeathenEngineering.SteamworksIntegration.API;
 using Mirror;
@@ -62,11 +62,11 @@ namespace SPMod
 
                 foreach (var kvp in ConstValueDictionary)
                 {
-                    StarSephiriaMod.LogInfoProjectile($"[整型常量] {kvp.Key} = {kvp.Value}");
+                    StarSephiriaMod.LogInfoStatus($"[整型常量] {kvp.Key} = {kvp.Value}");
                 }
                 foreach (var kvp in ConstFloatValueDictionary)
                 {
-                    StarSephiriaMod.LogInfoProjectile($"[浮点常量] {kvp.Key} = {kvp.Value}");
+                    StarSephiriaMod.LogInfoStatus($"[浮点常量] {kvp.Key} = {kvp.Value}");
                 }
                 if (ModConfig.Instance.EnableWeaponModifier)
                 {
@@ -114,18 +114,11 @@ namespace SPMod
                     Dictionary<string, ItemCategoryEntity> itemCategories = (Dictionary<string, ItemCategoryEntity>)itemCategoriesField.GetValue(null);
                     if (ModConfig.Instance.ModifyCharm)
                     {
-                        foreach (int DisableId in DisableCharm)
-                        {
-                            itemDictionary[DisableId].activeType = EItemActiveType.Hidden;
-                        }
-                        foreach (ItemCategoryEntity Data in ModItemCategoryData)
-                        {
-                            Data.enableSound = itemCategories["DARKCLOUD"].enableSound;
-                            itemCategories[Data.id] = Data;
-                        }
+                        // 原版物品隐藏由工具库 ToolBoxContent.HiddenItems 统一处理。
+                        // 模组物品分类由工具库 ContentPatches.ItemDatabase_Patch 统一注册。
                         foreach (ItemCategoryEntity itemCategoryEntity in itemCategories.Values)
                         {
-                            if (itemCategoryEntity.id == "DARKCLOUD")
+                            if (itemCategoryEntity.id == TextFile.Combo_DarkCloud)
                             {
                                 if (itemCategoryEntity.comboEffectPrefab.GetComponent<ComboEffect_DarkCloud>() is ComboEffect_DarkCloud DarkCloud)
                                 {
@@ -139,7 +132,7 @@ namespace SPMod
                                     ];
                                 }
                             }//乌云
-                            else if (itemCategoryEntity.id == "LAKE")
+                            else if (itemCategoryEntity.id == TextFile.Combo_Lake)
                             {
                                 if (itemCategoryEntity.comboEffectPrefab.GetComponent<ComboEffectBase>() is ComboEffectBase Lake)
                                 {
@@ -153,7 +146,7 @@ namespace SPMod
                                     ];
                                 }
                             }//湖泊
-                            else if (itemCategoryEntity.id == "PARTY")
+                            else if (itemCategoryEntity.id == TextFile.Combo_Party)
                             {
                                 if (itemCategoryEntity.comboEffectPrefab.GetComponent<ComboEffectBase>() is ComboEffectBase PARTY)
                                 {
@@ -165,7 +158,7 @@ namespace SPMod
                                     ];
                                 }
                             }//派对
-                            else if (itemCategoryEntity.id == "SHADOW")
+                            else if (itemCategoryEntity.id == TextFile.Combo_Shadow)
                             {
                                 if (itemCategoryEntity.comboEffectPrefab.GetComponent<ComboEffectBase>() is ComboEffectBase SHADOW)
                                 {
@@ -179,7 +172,7 @@ namespace SPMod
                                     ];
                                 }
                             }//影子
-                            else if (itemCategoryEntity.id == "ELEMENTAL")
+                            else if (itemCategoryEntity.id == TextFile.Combo_Elemental)
                             {
                                 if (itemCategoryEntity.comboEffectPrefab.GetComponent<ComboEffectBase>() is ComboEffectBase ELEMENTAL)
                                 {
@@ -200,7 +193,7 @@ namespace SPMod
                                     }
                                 }
                             }//元素
-                            else if (itemCategoryEntity.id == "ACADEMY")
+                            else if (itemCategoryEntity.id == TextFile.Combo_Academy)
                             {
                                 if (itemCategoryEntity.comboEffectPrefab.GetComponent<ComboEffectBase>() is ComboEffectBase ACADEMY)
                                 {
@@ -230,7 +223,7 @@ namespace SPMod
                                 BondingItems.Add(itemEntity.id);
                             }
                         }
-                        if (itemIDList.Contains(itemEntity.id) || DisableCharm.Contains(itemEntity.id))
+                        if (itemIDList.Contains(itemEntity.id) || ToolBoxContent.IsHiddenItem(itemEntity.id))
                         {
                             continue;
                         }
@@ -240,41 +233,8 @@ namespace SPMod
                             if (!itemDictionary.ContainsKey(itemEntity.id)) itemDictionary.Add(itemEntity.id, itemEntity);
                         }
                     }
-                    int LastId = 0;
-                    foreach (ItemEntity AllItem in itemDictionary.Values)
-                    {
-                        if (LastId < AllItem.id)
-                            LastId = AllItem.id;
-                    }
-                    foreach (ModItem Data in ModItemEntityData)
-                    {
-                        ItemEntity? ModItem = Data.Item;
-                        if (ModItem == null) continue;
-
-                        int NewId = LastId + 1000;
-                        while (itemDictionary.ContainsKey(NewId)) NewId++;
-                        LastId = NewId - 1000 + 1;
-
-                        try
-                        {
-                            ModItem.id = NewId;
-                            if (ModItem.type == EItemType.Potion && itemDictionary.TryGetValue(40, out ItemEntity PotionTemplate))
-                                ModItem.iconInWorld = PotionTemplate.iconInWorld;
-                            else if (itemDictionary.TryGetValue(1000, out ItemEntity WorldTemplate))
-                                ModItem.iconInWorld = WorldTemplate.iconInWorld;
-                            string GetName = ModItem.name.Replace("ModItemEntity_", "");
-                            if (!GetModItem.ContainsKey(GetName)) GetModItem.Add(GetName, ModItem);
-                            if (Data.IsWitchItem) allWitchHatItems.Add(ModItem);
-                            Data.ItemEffect?.Invoke(ModItem);
-                            ItemDatabase.Register(ModItem);
-                            if (ModItem.isDual && !BondingItems.Contains(ModItem.id))
-                                BondingItems.Add(ModItem.id);
-                        }
-                        catch (Exception ex)
-                        {
-                            StarSephiriaMod.LogError($"[StarSephiria]物品注册失败{ModItem.name}: {ex}");
-                        }
-                    }
+                    // 模组物品 ID 分配与注册由工具库 ContentPatches.ItemDatabase_Patch 统一处理；
+                    // 双持物品通过 ToolBoxContent.ItemRegistered 回调补进 BondingItems。
                     if (ModConfig.Instance.DisableUniqueEffects)
                     {
                         foreach (ItemEntity item in itemDictionary.Values.Where(i => i.type == EItemType.Charm && i.resourcePrefab != null))
@@ -358,12 +318,9 @@ namespace SPMod
             {
                 foreach (HardModeShardEntity shard in HardModeDatebase.GetAll())
                 {
-                    StarSephiriaMod.LogInfoProjectile($"困难模式条目：{shard.Name} ID：{shard.shardKey}");
+                    StarSephiriaMod.LogInfoDungeon($"困难模式条目：{shard.Name} ID：{shard.shardKey}");
                 }
-                foreach (HardModeShardEntity shard in ModHardModeShard)
-                {
-                    HardModeDatebase.data[shard.shardKey] = shard;
-                }
+                // 模组困难模式碎片由工具库 ContentPatches.HardModeDatebase_Patch 统一注册。
                 if (HardModeDatebase.data.TryGetValue("DIZZINESS", out HardModeShardEntity Dizziness))
                 {
                     Dizziness.shardMaxLevel = 3;
@@ -459,58 +416,6 @@ namespace SPMod
             }
         }
 
-        [HarmonyPatch(typeof(EffectHUDDatabase))]
-        public static class EffectHUDDatabase_Patch
-        {
-            private static readonly FieldInfo? effectHUDDictionaryField = AccessTools.Field(typeof(EffectHUDDatabase), "effectHUDDictionary");
-
-            [HarmonyPatch("Initialize")]
-            [HarmonyPostfix]
-            public static void Initialize_Postfix()
-            {
-                if (effectHUDDictionaryField == null) return;
-                Dictionary<string, EffectHUDEntity> effectHUDDictionary = (Dictionary<string, EffectHUDEntity>)effectHUDDictionaryField.GetValue(null);
-                GameObject? Orig = null;
-                foreach (EffectHUDEntity Entity in effectHUDDictionary.Values)
-                {
-                    if (Entity.hudPrefab.TryGetComponent<UI_EffectHUD_Stack>(out var Target) && Target != null)
-                    {
-                        Orig = Entity.hudPrefab;
-                        break;
-                    }
-                }
-                if (Orig != null)
-                {
-                    foreach(ModEffectHUD Effect in ModEffectHUDData)
-                    {
-                        GameObject NewHud = Object.Instantiate(Orig);
-                        Effect.SetEffectHUD(NewHud);
-                        effectHUDDictionary[Effect.Name.ToUpperInvariant()] = Effect.EndCreate(NewHud);
-                    }
-                }
-                effectHUDDictionaryField.SetValue(null, effectHUDDictionary);
-            }
-        }
-
-        [HarmonyPatch(typeof(UnitDatabase))]
-        public static class UnitDatabase_Patch
-        {
-            private static readonly FieldInfo? debuffEntitiesField = AccessTools.Field(typeof(UnitDatabase), "debuffEntities");
-
-            [HarmonyPatch("Initialize")]
-            [HarmonyPostfix]
-            public static void Initialize_Postfix()
-            {
-                if (debuffEntitiesField == null) return;
-                Dictionary<string, CharacterDebuff> DeBuffList = (Dictionary<string, CharacterDebuff>)debuffEntitiesField.GetValue(null);
-                foreach (ModCharacterDebuff Entity in ModDeBuffData)
-                {
-                    CharacterDebuff? Target = Entity.Prefab;
-                    if (Target != null) DeBuffList[Target.ID] = Target;
-                }
-                debuffEntitiesField.SetValue(null, DeBuffList);
-            }
-        }
 
     }
 }

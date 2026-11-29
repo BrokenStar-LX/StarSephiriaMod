@@ -1,12 +1,10 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using Mirror;
-using Newtonsoft.Json;
 using SPMod.ModContent;
 using SPMod.Tool;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -17,7 +15,7 @@ using static Charm_StatusInstance;
 using static Miracle;
 using static SPMod.ModContent.LoadModContent;
 using static SPMod.StarSephiriaPatches;
-using static SPMod.Tool.EffectConstant;
+using static SPMod.Tool.ModElements;
 using static SPMod.Tool.ModuleComponents;
 using static UnityEngine.GraphicsBuffer;
 using Component = UnityEngine.Component;
@@ -35,6 +33,9 @@ namespace SPMod
         /// 请在模组加载时订阅，再检查 <see cref="IsContentReady"/>，以处理本轮已经完成的情况。
         /// 补订阅时不会重放本轮通知。请在模组卸载时取消订阅。
         /// </remarks>
+        /// <summary>SPMod 伤害统计 ID 的统一前缀。</summary>
+        public const string DamageIdPrefix = "[Star's Sephiria Mod]";
+
         public static event Action? OnContentReady;
 
         /// <summary>
@@ -43,14 +44,13 @@ namespace SPMod
         public static bool IsContentReady { get; private set; }
 
         public static Dictionary<string, int> AddPassivePoint = [];
-        public static Dictionary<string, int> WeaponType = [];
+        public static Dictionary<string, int> WeaponType => ToolBoxRuntime.PlayerWeaponIds;
 
         public static Dictionary<string, string> CostumeType = [];
         public static Dictionary<string, string> CostumeSkinType = [];
-        public static Dictionary<string, string> CostumeSkinKey = [];
+        public static Dictionary<string, string> CostumeSkinKey => ToolBoxRuntime.CostumeSkinKeys;
         public static Dictionary<string, string> CostumeSkinDate = [];
         public static Dictionary<string, string> CostumeSkinIdToName = [];
-        public static Dictionary<string, Dictionary<string, string>> _modTranslations = [];
 
         public static Dictionary<string, string> _displayNames = [];
         public static List<string> StarTwinkle_AddDamage = [];
@@ -59,14 +59,37 @@ namespace SPMod
         public static Dictionary<string, Timer> BrownRabbit2Hit = [];
         public static Dictionary<string, float> PlayerLife = [];
         public static List<string> Deer_Buff = [];
-        public static AllPlayerStatus PartyStats = new(0, 0, 0, 0);
-        public static Dictionary<uint, Object> registered = [];
-        public static HashSet<Object> ModPrefabs = [];
-        public static void RegisterModPrefab(Object? Prefab)
+
+        // 旧的资产注册入口保留为工具库运行时的转发，内容代码无需改调用点。
+        public static Dictionary<uint, Object> registered => ToolBoxRuntime.RegisteredPrefabs;
+        public static HashSet<Object> ModPrefabs => ToolBoxRuntime.ModPrefabs;
+        public static void RegisterModPrefab(Object? Prefab) => ToolBoxRuntime.RegisterModPrefab(Prefab);
+
+        /// <summary>
+        /// 静态构造在模组实例创建前执行：把 SPMod 的宿主状态/资源来源挂到工具库运行时，
+        /// 保证内容类静态初始化（ModItem/ModWeapon 等）调用工具库时已经能取到嵌入贴图。
+        /// </summary>
+        static StarSephiriaMod()
         {
-            if (Prefab == null) return;
-            if (Prefab is Component Component) Prefab = Component.gameObject;
-            ModPrefabs.Add(Prefab);
+            // 伤害 ID 前缀属于 SPMod 内容，工具库只提供可配置的默认值。
+            ModDamageKey.DefaultPrefix = DamageIdPrefix;
+
+            // 只挂 SPMod 真正独有的配置/格式化入口；通用状态字典由工具库自己维护，内容侧直接读写。
+            ToolBoxRuntime.RegisterSpriteSource(typeof(StarSephiriaMod).Assembly, "SPMod.Sprites.");
+            ToolBoxRuntime.ModTooltipProvider = ModText.GetModTooltip;
+
+            // 通用 RPC 通道仍用 SPMod 的 modId，保证与旧版本联机兼容。
+            ModNetwork.ModId = "stars-sephiriamod";
+            ModNetwork.WeaponTimeReceived += (Avatar, Time, B) =>
+            {
+                WeaponPatch.TomeOfMimicryMaxTime[Avatar] = Time;
+                WeaponPatch.TomeOfMimicryEffect[Avatar] = B / 1000f;
+            };
+            // 武器 FX 事件 → ModFxPool key；事件 id 属于 SPMod 内容。
+            ModNetwork.RegisterWeaponFx(AirValveZone.FxTrigger, "AirValveGround");
+            ModNetwork.RegisterWeaponFx(AirValveZone.FxPulse, "AirValve");
+            ModNetwork.RegisterWeaponFx(SpModFxEvents.WeaponFxShadowThorns, "ShadowThornsFx");
+            ModNetwork.RegisterWeaponFx(SpModFxEvents.WeaponFxWindForge, "WindForge");
         }
         // 经验表
         public static List<int> CustomExpTable =
@@ -78,7 +101,9 @@ namespace SPMod
 
         protected override void OnModLoaded()
         {
-            ModNetwork.RegisterHandlers();
+            // 先把风元素注册进工具库，后续关键词/属性面板/最高元素计算才能看到它。
+            Initialize();
+            SpModNetwork.RegisterHandlers();
             if (!_isPatched)
             {
                 InitializeHarmonyAndMod();
@@ -89,18 +114,45 @@ namespace SPMod
                 ModConfig.Initialize(Context != null ? Context.Options : HorayModAPI.GetModOptions("stars-sephiriamod"));
                 _isPatched = true;
             }
+
+            // 内容静态列表要等 UnitDatabase 初始化完再触碰：
+            // 模组减益的 EndCreate 会从 UnitDatabase 复制原版减益外观，过早触发会让类型初始化直接抛异常。
+            HorayModAPI.OnLoadUnitDatabase -= OnLoadUnitDatabaseReady;
+            HorayModAPI.OnLoadUnitDatabase += OnLoadUnitDatabaseReady;
+
+            // 金钱事件由工具库检测，SPMod 只订阅内容逻辑；先减后加保证重载不重复。
+            ToolBoxEvents.OnMoneySpent -= UnitAvatar_Patches.HandleMoneySpent;
+            ToolBoxEvents.OnMoneySpent += UnitAvatar_Patches.HandleMoneySpent;
+            ToolBoxEvents.OnMoneyGained -= UnitAvatar_Patches.HandleMoneyGained;
+            ToolBoxEvents.OnMoneyGained += UnitAvatar_Patches.HandleMoneyGained;
+            ToolBoxEvents.OnFlameSwordAddSword -= WeaponPatch.OnFlameSwordAddSword;
+            ToolBoxEvents.OnFlameSwordAddSword += WeaponPatch.OnFlameSwordAddSword;
+            ToolBoxEvents.OnSkillCreatedServerside -= OnSkillCreatedServerside;
+            ToolBoxEvents.OnSkillCreatedServerside += OnSkillCreatedServerside;
+            ToolBoxEvents.OnElectricDebuffAttack -= WeaponPatch.OnElectricDebuffAttack;
+            ToolBoxEvents.OnElectricDebuffAttack += WeaponPatch.OnElectricDebuffAttack;
+            ToolBoxEvents.OnBossDefeated -= StarSephiriaPatches.UnitAvatar_Patches.OnBossDefeated;
+            ToolBoxEvents.OnBossDefeated += StarSephiriaPatches.UnitAvatar_Patches.OnBossDefeated;
+
+            CustomStatPipeline.OnAdd -= ModifiedCustomStatAdd;
+            CustomStatPipeline.OnAdd += ModifiedCustomStatAdd;
+            CustomStatPipeline.OnMult -= ModifiedCustomStatMult;
+            CustomStatPipeline.OnMult += ModifiedCustomStatMult;
+            CustomStatPipeline.OnMultAdd -= ModifiedCustomStatMultAdd;
+            CustomStatPipeline.OnMultAdd += ModifiedCustomStatMultAdd;
+            CustomStatPipeline.OnFinally -= ModifiedCustomStatFinally;
+            CustomStatPipeline.OnFinally += ModifiedCustomStatFinally;
+
             HorayModAPI.OnLoadWeaponDatabase += OnLoadWeaponDatabase;
             HorayModAPI.OnLoadMiracleDatabase += OnLoadMiracleDatabase;
-            HorayModAPI.OnLoadStatusDatabase += OnLoadStatusDatabase;
             HorayModAPI.OnLoadKeywordDatabase += OnLoadKeywordDatabase;
             HorayModAPI.OnLoadItemDatabase += OnLoadItemDatabase;
             HorayModAPI.OnLoadPropDatabase += OnLoadPropDatabase;
             HorayModAPI.OnLocalizationReady += OnLocalizationInit;
             HorayModAPI.OnLoadPassiveDatabase += OnLoadPassiveDatabase;
             HorayModAPI.OnAllDatabasesReady += OnAllDatabasesReady;
-            HorayModAPI.OnPlayerAvatarSpawnedServerside += OnPlayerAvatarSpawnedServerside;
             HorayModAPI.OnPlayerAvatarSpawnedClientside += CostumeTransmog_Patch.OnPlayerAvatarSpawnedClientside;
-            HorayModAPI.OnUnitDespawnedServerside += ModNetwork.OnUnitDespawnedServerside;
+            HorayModAPI.OnUnitDespawnedServerside += SpModNetwork.OnUnitDespawnedServerside;
             HorayModAPI.OnStartGameServerside += Multiplayer.ApplyLiveConnectionLimits;
             Multiplayer.ApplyLiveConnectionLimits();
         }
@@ -108,9 +160,19 @@ namespace SPMod
         protected override void OnModUnloaded()
         {
             DungeonPatchs.StageEntity_GrasslandTown_Patch.RestoreOverrides();
+            ToolBoxEvents.OnMoneySpent -= UnitAvatar_Patches.HandleMoneySpent;
+            ToolBoxEvents.OnMoneyGained -= UnitAvatar_Patches.HandleMoneyGained;
+            ToolBoxEvents.OnFlameSwordAddSword -= WeaponPatch.OnFlameSwordAddSword;
+            ToolBoxEvents.OnSkillCreatedServerside -= OnSkillCreatedServerside;
+            ToolBoxEvents.OnElectricDebuffAttack -= WeaponPatch.OnElectricDebuffAttack;
+            ToolBoxEvents.OnBossDefeated -= StarSephiriaPatches.UnitAvatar_Patches.OnBossDefeated;
+            CustomStatPipeline.OnAdd -= ModifiedCustomStatAdd;
+            CustomStatPipeline.OnMult -= ModifiedCustomStatMult;
+            CustomStatPipeline.OnMultAdd -= ModifiedCustomStatMultAdd;
+            CustomStatPipeline.OnFinally -= ModifiedCustomStatFinally;
+            HorayModAPI.OnLoadUnitDatabase -= OnLoadUnitDatabaseReady;
             HorayModAPI.OnLoadWeaponDatabase -= OnLoadWeaponDatabase;
             HorayModAPI.OnLoadMiracleDatabase -= OnLoadMiracleDatabase;
-            HorayModAPI.OnLoadStatusDatabase -= OnLoadStatusDatabase;
             HorayModAPI.OnLoadKeywordDatabase -= OnLoadKeywordDatabase;
             HorayModAPI.OnLoadItemDatabase -= OnLoadItemDatabase;
             HorayModAPI.OnLoadPropDatabase -= OnLoadPropDatabase;
@@ -118,9 +180,8 @@ namespace SPMod
             HorayModAPI.OnLoadPassiveDatabase -= OnLoadPassiveDatabase;
             HorayModAPI.OnAllDatabasesReady -= OnAllDatabasesReady;
             IsContentReady = false;
-            HorayModAPI.OnPlayerAvatarSpawnedServerside -= OnPlayerAvatarSpawnedServerside;
             HorayModAPI.OnPlayerAvatarSpawnedClientside -= CostumeTransmog_Patch.OnPlayerAvatarSpawnedClientside;
-            HorayModAPI.OnUnitDespawnedServerside -= ModNetwork.OnUnitDespawnedServerside;
+            HorayModAPI.OnUnitDespawnedServerside -= SpModNetwork.OnUnitDespawnedServerside;
             HorayModAPI.OnStartGameServerside -= Multiplayer.ApplyLiveConnectionLimits;
             if (_languageSubscribed)
             {
@@ -141,17 +202,93 @@ namespace SPMod
             BrownRabbit2Hit.Clear();
             StarTwinkle_AddDamage.Clear();
             Deer_Buff.Clear();
-            ColdAngerTime.Clear();
             HeatedBladeStack.Clear();
             ModHeatedBladeAttack.Clear();
-            ModNetwork.ResetHudCache();
+            SpModNetwork.ResetHudCache();
             PlayerAvatar_Patches.ResetHudState();
             RosionList.Clear();
             CharmLevelBoost.RestoreAll();
         }
 
         private static bool _isPatched = false;
+        private static bool _toolboxContentRegistered;
         private static Harmony? _harmony;
+
+        /// <summary>
+        /// 把 SPMod 的内容列表登记到工具库注册表；实际创建/写数据库由工具库在 OnLoad* 回调里完成。
+        /// 只在首次加载时登记，避免重载造成重复条目。
+        /// </summary>
+        /// <summary>UnitDatabase 初始化完成后登记内容，保证减益外观复制时原版减益表已就绪。</summary>
+        private static void OnLoadUnitDatabaseReady() => RegisterToolBoxContent();
+
+        private static void RegisterToolBoxContent()
+        {
+            if (_toolboxContentRegistered) return;
+            _toolboxContentRegistered = true;
+
+            // 调试热键由工具库统一处理；这里只补 SPMod 专属的 dump 段落。
+            ToolBoxDebug.Enable();
+            ToolBoxDebug.RegisterSection(DebugDumpCategory.Stats, "Projectiles", () =>
+                Projectile.Values.Select(Pro =>
+                {
+                    if (Pro == null) return "";
+                    if (Pro.TryGetComponent(out Bullet Bullet)) return $"—弹幕名称：{Bullet.name}";
+                    return $"—弹幕名称(本体)：{Pro.name}";
+                }).Where(Line => !string.IsNullOrEmpty(Line)).ToList());
+            ToolBoxDebug.RegisterSection(DebugDumpCategory.Monster, "Monster", () =>
+                Monster.Select(Date => $"—怪物名称：{Date.Name} 生命值：{Date.Life} 攻击力：{Date.Damage} 防御力：{Date.Defense}").ToList());
+
+            ToolBoxContent.RegisterItems(ModItemEntityData, Data => !Data.IsCharm || ModConfig.Instance.ModifyCharm);
+            ToolBoxContent.RegisterWeapons(ModWeaponData, _ => ModConfig.Instance.EnableWeaponModifier);
+            ToolBoxContent.RegisterMiracles(ModMiraclesData, () => ModConfig.Instance.ModifyMiracle);
+            ToolBoxContent.RegisterKeywords(ModKeywordEntityData);
+            ToolBoxContent.RegisterDamageKeys(ModDamageKeyEntityData);
+            ToolBoxContent.RegisterItemCategories(ModItemCategoryData, () => ModConfig.Instance.ModifyCharm);
+            if (ModConfig.Instance.ModifyCharm)
+            {
+                ToolBoxContent.RegisterHiddenItems(DisableCharm);
+                ToolBoxContent.RegisterItemRarities(ModfyisItemRarity);
+                ToolBoxContent.RegisterItemStatuses(ModfyisItemStatusInstance);
+            }
+            ToolBoxContent.RegisterHardModeShards(ModHardModeShard);
+            ToolBoxContent.RegisterEffectHuds(ModEffectHUDData);
+            ToolBoxContent.RegisterDebuffs(ModDeBuffData);
+
+            // 武器攻击修改器：四个 fireData 前缀统一由工具库派发。
+            WeaponFireModifierRegistry.Register(new WeaponPatch.NewWeaponFireData_Bullet_Patches());
+            WeaponFireModifierRegistry.Register(new WeaponPatch.NNewWeaponFireData_BulletBurst_Patches());
+            WeaponFireModifierRegistry.Register(new WeaponPatch.NewWeaponFireData_MeleeAttack_Patches());
+            WeaponFireModifierRegistry.Register(new WeaponPatch.NewWeaponFireData_SpecialProjectile_Patches());
+
+            // 队伍共享属性通过接口注册，工具库负责收集/缩放。
+            PartyStatsRegistry.Register(new SPModPartyStatsProvider());
+
+            // 电冰体/等离子：把施加的触电/燃烧替换成冻伤。
+            DebuffReplaceRegistry.Register(new DebuffReplaceRule(
+                [typeof(CharacterDebuff_Electric)],
+                () => CombatManager.Instance?.frostbiteDebuffPrefab,
+                Caster => Caster.GetCustomStatUnsafe(ModText.ElectricIce) > 0));
+
+            DebuffReplaceRegistry.Register(new DebuffReplaceRule(
+                [typeof(CharacterDebuff_Burn)],
+                () => CombatManager.Instance?.frostbiteDebuffPrefab,
+                Caster => Caster.GetCustomStatUnsafe(ModText.ElectricIce) > 0 && Caster.GetCustomStatUnsafe(TextFile.PlasmaActive) > 0));
+
+            // 电冰体：冻伤在“类型匹配”上视为燃烧/触电，和上面的施加替换规则配对。
+            DebuffMatchRegistry.Register((Debuff, Caster, BaseType) =>
+            {
+                if (Caster.GetCustomStatUnsafe(ModText.ElectricIce) <= 0) return false;
+                if (Debuff is not CharacterDebuff_Frostbite) return false;
+                return BaseType == typeof(CharacterDebuff_Burn) || BaseType == typeof(CharacterDebuff_Electric);
+            });
+
+            // 双持物品需要在物品注册后补进 BondingItems（原来是写在 ItemDatabase 补丁里的）。
+            ToolBoxContent.ItemRegistered += Item =>
+            {
+                if (Item.isDual && !BondingItems.Contains(Item.id))
+                    BondingItems.Add(Item.id);
+            };
+        }
         private static bool _languageSubscribed;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -159,65 +296,26 @@ namespace SPMod
         {
             _harmony = new Harmony("stars-sephiriamod");
             _harmony.PatchAll();
-            PatchPlayerInputController(_harmony);
         }
 
         private void OnLocalizationInit(HorayModLocalizationContext ctx)
         {
-            LoadModTranslations(ctx);
+            // 翻译文件由原版 localization 模块在 LocalizationManager.Initialize 里合并，
+            // 这里只处理依赖语言表的 tooltip/语言切换订阅。
             if (!_languageSubscribed)
             {
                 LocalizationManager.Instance.OnLanguageChanged += OnLanguageChanged;
                 _languageSubscribed = true;
             }
-            TextFile.InitTooltipLocalization();
-            ModBullet.RegisterAllToPool();
-            ModFireData.RegisterAllFxToPool();
+            ModText.InitTooltipLocalization();
             LogInfo("模组本地化系统初始化完成");
-        }
-
-        public static void LoadModTranslations(HorayModLocalizationContext ctx)
-        {
-            Assembly assembly = Assembly.GetExecutingAssembly();
-            string[] allResources = assembly.GetManifestResourceNames();
-            foreach (string resourceFullName in allResources)
-            {
-                if (!resourceFullName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-                    continue;
-                try
-                {
-                    string[] nameParts = resourceFullName.Split('.');
-                    string languageCode = nameParts[^2];
-                    using Stream stream = assembly.GetManifestResourceStream(resourceFullName);
-                    using StreamReader reader = new(stream);
-                    string jsonContent = reader.ReadToEnd();
-                    var translations = JsonConvert.DeserializeObject<Dictionary<string, string>>(jsonContent);
-                    if (translations != null && translations.Count > 0)
-                    {
-                        _modTranslations[languageCode] = translations;
-                        foreach (var (key, value) in translations)
-                        {
-                            ctx.AddText(languageCode, key, value);
-                        }
-                        LogInfo($"已加载内嵌翻译: {languageCode}.json ({translations.Count} 条)");
-                    }
-                    else
-                    {
-                        LogError($"翻译文件 {languageCode}.json 为空或格式错误");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    LogError($"加载内嵌翻译失败 {resourceFullName}: {ex.Message}");
-                }
-            }
         }
 
         private static void OnLanguageChanged(string newLanguage)
         {
-            TextFile.InitTooltipLocalization();
-            TextFile.InitializationCostumeText = false;
-            TextFile.InitializationWeaponText = false;
+            ModText.InitTooltipLocalization();
+            ModText.InitializationCostumeText = false;
+            ModText.InitializationWeaponText = false;
         }
 
         private void LoadProData()
@@ -366,26 +464,6 @@ namespace SPMod
             CostumeSkinIdToName.Clear();
             foreach (KeyValuePair<string, string> Pair in CostumeSkinDate)
                 CostumeSkinIdToName[Pair.Value] = Pair.Key;
-        }
-
-        private void PatchPlayerInputController(Harmony harmony)
-        {
-            Type playerInputType = typeof(PlayerInputController);
-            if (playerInputType == null)
-            {
-                LogError("找不到PlayerInputController类型");
-                return;
-            }
-
-            MethodInfo updateMethod = playerInputType.GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance);
-            if (updateMethod == null)
-            {
-                LogError("找不到PlayerInputController.Update方法");
-                return;
-            }
-
-            MethodInfo patchMethod = typeof(StarSephiriaMod).GetMethod("PlayerInputUpdatePostfix");
-            harmony.Patch(updateMethod, postfix: new HarmonyMethod(patchMethod));
         }
 
         private void ModifyExpTable()
@@ -607,8 +685,6 @@ namespace SPMod
                 {"DEBUFFDAMAGE","减益伤害"},
                 {"BUFFDURATION","增益持续时间"},
                 {"DEBUFFDURATION","减益持续时间"},
-                {"STAT_DIRECTWEAPONDAMAGE","武器造成的直接伤害"},
-                {"STAT_MELEEDAMAGE","近战伤害"},
                 {"STAT_COINTODAMAGE","迈达斯手镯加成"},
                 {"STAT_RETURNCOIN","消耗叶子返还"},
                 {"STAT_SCORECOUNT","乐谱数量"},
@@ -645,7 +721,6 @@ namespace SPMod
                 {"STAT_WINDEROSIONLUCK", "风蚀额外触发概率"},
                 {"STAT_WINDEROSIONOVERFLOW", "风帆倍率"},
                 {"STAT_WINDEROSIONOVERFLOWADD", "风帆额外倍率"},
-                {"STAT_GOLDOBTAINED", "总获取叶子数量"},
                 {"WOUNDDAMAGE", "伤口恶化伤害"},
                 {"ATKSPDCHAKRAM", "查克拉姆受攻速影响"},
                 {"ICEHAMMERSCYTHE", "冰锤变成冰镰刀"},
@@ -661,11 +736,9 @@ namespace SPMod
                 {"ELECTRICEARRINGSWEEP", "耀目的寂静效果"},
                 {"STAT_MAXDIMENSIONPOCKET", "许愿池额外容量计算"},
                 {"STAT_BRINVENTORYSLOT", "背包额外槽位"},
-                {"STAT_MAGICCOOLDOWNREDUCTION", "魔法书冷却减少"},
                 {"STAT_DEFENSETOALLDAMAGE", "防御力转所有伤害"},
                 {"STAT_ALLPLAYERCRIT", "全体玩家暴击几率"},
                 {"STAT_INVINCIBLESPECIALATTACK", "绝对戒指效果"},
-                {"STAT_DRINKPOTIONSTACK", "喝下高级药水数量"},
                 {"STAT_TELESCOPECOUNT", "望远镜数量"},
                 {"STAT_SCALEOFTHEASTRALSEAEFFECT", "圣海碎片效果计数器"},
                 {"STAT_ECOLOGICALSPHEREEFFECT", "生态球效果"},
@@ -683,76 +756,48 @@ namespace SPMod
                 {"STAT_WINDSWORDRANGE", "风之刃攻击范围"},
                 {"FURYINVINCIBLETIMEPERCENT", "狂怒无敌时间增加"},
             };
+            CommonStats.AddDisplayNames(stats);
             _displayNames.AddRange(stats);
         }
 
-        public static void LogInfo(string message)
-        {
-            if (ModConfig.Instance.DebugLogging)
-            {
-                HorayDebug.Log(message);
-            }
-        }
+        public static void LogInfo(string message) => ToolBoxLog.General(message);
 
-        public static void LogInfoProjectile(string message)
-        {
-            if (ModConfig.Instance.DebugLoggingProjectile)
-            {
-                HorayDebug.Log(message);
-            }
-        }
+        public static void LogInfoProjectile(string message) => ToolBoxLog.Bullet(message);
 
-        public static void LogInfoWeapon(string message)
-        {
-            if (ModConfig.Instance.DebugLoggingWeapon)
-            {
-                HorayDebug.Log(message);
-            }
-        }
+        public static void LogInfoWeapon(string message) => ToolBoxLog.Weapon(message);
 
-        public static void LogInfoDungeon(string message)
-        {
-            if (ModConfig.Instance.DebugLoggingDungeon)
-            {
-                HorayDebug.Log(message);
-            }
-        }
+        public static void LogInfoDungeon(string message) => ToolBoxLog.Dungeon(message);
 
-        public static void LogInfoBoss(string message)
-        {
-            if (ModConfig.Instance.DebugLoggingBoss)
-            {
-                HorayDebug.Log(message);
-            }
-        }
+        public static void LogInfoBoss(string message) => ToolBoxLog.Boss(message);
+
+        public static void LogInfoItem(string message) => ToolBoxLog.Item(message);
+
+        public static void LogInfoMiracle(string message) => ToolBoxLog.Miracle(message);
+
+        public static void LogInfoCharm(string message) => ToolBoxLog.Charm(message);
+
+        public static void LogInfoCostume(string message) => ToolBoxLog.Costume(message);
+
+        public static void LogInfoSkill(string message) => ToolBoxLog.Skill(message);
+
+        public static void LogInfoPassive(string message) => ToolBoxLog.Passive(message);
+
+        public static void LogInfoStatus(string message) => ToolBoxLog.Status(message);
+
+        public static void LogInfoNetwork(string message) => ToolBoxLog.Network(message);
 
         public static void LogError(string message)
         {
             HorayDebug.Log(message);
         }
 
-        public static void PlayerInputUpdatePostfix(PlayerInputController __instance)
-        {
-            try
-            {
-                if (Keyboard.current != null && Keyboard.current.f2Key.wasPressedThisFrame)
-                {
-                    UI_DevCommandlinePanel? panel = UIManager.Instance?.GetElement<UI_DevCommandlinePanel>();
-                    if (panel != null && !panel.IsOpened) panel.Open();
-                }
-            }
-            catch (Exception ex)
-            {
-                LogError($"补丁执行出错: {ex}");
-            }
-        }
-
-        public static Dictionary<int, float> CrossBowFireTime = [];
+        public static Dictionary<int, float> CrossBowFireTime => ToolBoxRuntime.CrossbowFireTimes;
         public static Dictionary<int, float> CrossBowRoldTime = [];
         public static Dictionary<int, int> CrossBowMagazineCount = [];
         public static Dictionary<int, int> CrossBowMagazineCapacity = [];
         private void OnLoadWeaponDatabase()
         {
+            LogInfoWeapon("开始处理原版武器数据库");
             if (ModConfig.Instance.EnableWeaponModifier)
             {
                 //—— 剑盾 ——
@@ -800,7 +845,7 @@ namespace SPMod
                                 },
                                 new()
                                 {
-                                    statId = TextFile.WindDamage,
+                                    statId = ModText.WindDamage,
                                     value = 5,
                                     displayMultiplier = 1f,
                                     displaySymbol = "",
@@ -853,7 +898,7 @@ namespace SPMod
                                 },
                                 new()
                                 {
-                                    statId = TextFile.WindDamage,
+                                    statId = ModText.WindDamage,
                                     value = 5,
                                     displayMultiplier = 1f,
                                     displaySymbol = "",
@@ -907,7 +952,7 @@ namespace SPMod
                                 },
                                 new()
                                 {
-                                    statId = TextFile.WindDamage,
+                                    statId = ModText.WindDamage,
                                     value = 5,
                                     displayMultiplier = 1f,
                                     displaySymbol = "",
@@ -950,7 +995,7 @@ namespace SPMod
                     Dash.attackDashSpeed = 35f;
                     Dash.damageMultiplier = 3f;
                     Dash.damageElementalType = EDamageElementalType.Chaos;
-                    Dash.chaosDamageColor = EffectConstant.WoundColor;
+                    Dash.chaosDamageColor = WoundColor;
                     Dash.relatedStatFormula = "CHAOS_HIGHEST";
                     Dash.useElementalTypeFromRelatedStatFormula = true;
                     Dash.swingID = "ExDashAttack";
@@ -958,7 +1003,7 @@ namespace SPMod
                     WeaponSimple Simple = Weapon.mainWeaponPrefab.GetComponent<WeaponSimple>();
                     NewWeaponFireData Fallback = Simple.dashAttacks.SafeRandomAccess(0);
                     NewWeaponFireData[] Dashes = [Fallback, Simple.dashAttacks.SafeRandomAccess(1), Fallback];
-                    Dashes[KeenEyedRapierDashIndex] = Dash;
+                    Dashes[WeaponPatch.KeenEyedRapierDashIndex] = Dash;
                     Simple.dashAttacks = Dashes;
                 });//识破的刺剑
 
@@ -1361,20 +1406,20 @@ namespace SPMod
                 });//马拉斯皮纳
                 WeaponDatabase.Modify(WeaponIDs.Viduka, Weapon => Weapon.SetAddonStat(TextFile.EnhancedChakram, 0));//比杜卡
 
-                foreach (ModWeapon Data in ModWeaponData)
-                    Data.CreateWeapon();
                 _ = WindDagger_Vortex.Data;
                 _ = WindGreatSword_Tornado.Data;
                 _ = SolisCinerisSpear.Data;
                 _ = SolisCinerisSpearUpgrade.Data;
             }
-            Skin.GetAddAllModSkin();
+            LogInfoWeapon("原版武器数据库处理完成");
+            ModSkins.GetAddAllModSkin();
         }
 
         public static void OnLoadPropDatabase()
         {
-            if (GetModItem.TryGetValue("Potion_Wind", out ItemEntity? Wind)
-                && GetModItem.TryGetValue("Potion_Wind2", out ItemEntity? Wind2))
+            ItemEntity? Wind = Potion_Wind.Item;
+            ItemEntity? Wind2 = Potion_Wind2.Item;
+            if (Wind != null && Wind2 != null)
             {
                 HashSet<int> PatchedBoxes = [];
                 foreach (PropEntity Prop in PropDatabase.GetAll())
@@ -1449,8 +1494,8 @@ namespace SPMod
 
         public static void OnLoadItemDatabase()
         {
+            LogInfoItem("开始处理原版物品数据库");
             IsContentReady = false;
-            CreateModItems();
             AddWindDamageToRandomPotions();
             if (ModConfig.Instance.ModifyMerchant)
             {
@@ -1469,34 +1514,34 @@ namespace SPMod
                 ItemDatabase.Modify(1049, item => item.categories = Tools.SetCategories("COMET")); // 小太刀八云
                 ItemDatabase.Modify(1082, item => item.categories = Tools.SetCategories("COMET")); // 压迫头带
                 ItemDatabase.Modify(1093, item => item.categories = Tools.SetCategories("COMET")); // 荆棘丛
-                ItemDatabase.Modify(1149, item => item.categories = Tools.SetCategories("COMET", "WINDSONG")); // 金色斗篷
+                ItemDatabase.Modify(1149, item => item.categories = Tools.SetCategories("COMET", TextFile.Combo_Windsong)); // 金色斗篷
                 ItemDatabase.Modify(1279, item =>
                 {
-                    item.categories = Tools.SetCategories("COMET", "SHADOW");
+                    item.categories = Tools.SetCategories("COMET", TextFile.Combo_Shadow);
                     item.isDual = true;
                     Charm_StatusInstance Effect = item.resourcePrefab.GetComponent<Charm_StatusInstance>();
                     Effect.stats[1] = Tools.SetStatusGroup("EVASION", 300, 600, 900, 1200);
                 }); // 拉里德的手镯
                 //锻造
-                ItemDatabase.Modify(1010, item => item.categories = Tools.SetCategories("WEAPON")); // 盾牌术
-                ItemDatabase.Modify(1086, item => item.categories = Tools.SetCategories("WEAPON")); // 盘子
-                ItemDatabase.Modify(1147, item => item.categories = Tools.SetCategories("WEAPON")); // 彩虹羽毛
-                ItemDatabase.Modify(1156, item => item.categories = Tools.SetCategories("WEAPON")); // 玻璃锤
-                ItemDatabase.Modify(1157, item => item.categories = Tools.SetCategories("WEAPON")); // 兔子头盔
-                ItemDatabase.Modify(1218, item => item.categories = Tools.SetCategories("WEAPON")); // 香囊
-                ItemDatabase.Modify(1221, item => item.categories = Tools.SetCategories("WEAPON")); // 蓝色护腕
+                ItemDatabase.Modify(1010, item => item.categories = Tools.SetCategories(TextFile.Combo_Weapon)); // 盾牌术
+                ItemDatabase.Modify(1086, item => item.categories = Tools.SetCategories(TextFile.Combo_Weapon)); // 盘子
+                ItemDatabase.Modify(1147, item => item.categories = Tools.SetCategories(TextFile.Combo_Weapon)); // 彩虹羽毛
+                ItemDatabase.Modify(1156, item => item.categories = Tools.SetCategories(TextFile.Combo_Weapon)); // 玻璃锤
+                ItemDatabase.Modify(1157, item => item.categories = Tools.SetCategories(TextFile.Combo_Weapon)); // 兔子头盔
+                ItemDatabase.Modify(1218, item => item.categories = Tools.SetCategories(TextFile.Combo_Weapon)); // 香囊
+                ItemDatabase.Modify(1221, item => item.categories = Tools.SetCategories(TextFile.Combo_Weapon)); // 蓝色护腕
                 ItemDatabase.Modify(1225, item =>
                 {
-                    item.categories = Tools.SetCategories("WEAPON");
+                    item.categories = Tools.SetCategories(TextFile.Combo_Weapon);
                     if (item.resourcePrefab.TryGetComponent<Charm_StatusInstance>(out var Status))
                     {
                         Status.isWeaponRelatedCharm = false;
                     }
                 }); // 黄铜镜碎片
-                ItemDatabase.Modify(1262, item => item.categories = Tools.SetCategories("WEAPON")); // 神秘摆锤
+                ItemDatabase.Modify(1262, item => item.categories = Tools.SetCategories(TextFile.Combo_Weapon)); // 神秘摆锤
                 ItemDatabase.Modify(1283, item =>
                 {
-                    item.categories = Tools.SetCategories("WEAPON");
+                    item.categories = Tools.SetCategories(TextFile.Combo_Weapon);
                     if (item.resourcePrefab.TryGetComponent<Charm_StatusInstance>(out var Status))
                     {
                         Status.isWeaponRelatedCharm = false;
@@ -1507,10 +1552,10 @@ namespace SPMod
                 ItemDatabase.Modify(1155, item => item.categories = Tools.SetCategories("FORTUNE")); // 四叶草
                 ItemDatabase.Modify(1172, item => item.categories = Tools.SetCategories("FORTUNE")); // 帕拉斯的卡牌
                 ItemDatabase.Modify(1195, item => item.categories = Tools.SetCategories("FORTUNE")); // 万花筒
-                ItemDatabase.Modify(1300, item => item.categories = Tools.SetCategories("ALCHEMY", "FORTUNE")); // 生气的土豆
+                ItemDatabase.Modify(1300, item => item.categories = Tools.SetCategories(TextFile.Combo_Alchemy, "FORTUNE")); // 生气的土豆
                 //派对
-                ItemDatabase.Modify(1140, item => item.categories = Tools.SetCategories("PARTY")); // 鼓励旗帜
-                ItemDatabase.Modify(3031, item => item.categories = Tools.SetCategories("PARTY")); // 祝福
+                ItemDatabase.Modify(1140, item => item.categories = Tools.SetCategories(TextFile.Combo_Party)); // 鼓励旗帜
+                ItemDatabase.Modify(3031, item => item.categories = Tools.SetCategories(TextFile.Combo_Party)); // 祝福
                 //飓风
                 ItemDatabase.Modify(1030, item =>
                 {
@@ -1523,10 +1568,10 @@ namespace SPMod
                     Effect.effectsString = [new("ModCharmEffect_AddStatByDefense")];
                 }); // 盾牌包
                 //连击更改
-                ItemDatabase.Modify(1030, item => item.categories = Tools.SetCategories("ACADEMY")); // 多用途腰带
-                ItemDatabase.Modify(1081, item => item.categories = Tools.SetCategories("STURDY", "SHADOW")); // 标本喙
-                ItemDatabase.Modify(1092, item => item.categories = Tools.SetCategories("SHADOW")); // 风车
-                ItemDatabase.Modify(1120, item => item.categories = Tools.SetCategories("LAKE")); // 血石戒指
+                ItemDatabase.Modify(1030, item => item.categories = Tools.SetCategories(TextFile.Combo_Academy)); // 多用途腰带
+                ItemDatabase.Modify(1081, item => item.categories = Tools.SetCategories(TextFile.Combo_Sturdy, TextFile.Combo_Shadow)); // 标本喙
+                ItemDatabase.Modify(1092, item => item.categories = Tools.SetCategories(TextFile.Combo_Shadow)); // 风车
+                ItemDatabase.Modify(1120, item => item.categories = Tools.SetCategories(TextFile.Combo_Lake)); // 血石戒指
                 ItemDatabase.Modify(1143, item =>
                 {
                     Charm_Wings Effect = item.resourcePrefab.GetComponent<Charm_Wings>();
@@ -1534,12 +1579,12 @@ namespace SPMod
                     Effect.stats = [Effect.stats[0], Tools.SetStatusGroup("MOVE_SPEED", 3, 6, 9, 12, 15, 18)];
                 }); // 翅膀
                 ItemDatabase.Modify(1146, item => item.categories = []); // 如意宝珠
-                ItemDatabase.Modify(1162, item => item.categories = Tools.SetCategories("ELEMENTAL")); // 诱惑的鱼饵
+                ItemDatabase.Modify(1162, item => item.categories = Tools.SetCategories(TextFile.Combo_Elemental)); // 诱惑的鱼饵
                 ItemDatabase.Modify(1186, item => item.categories = []); // 纯白斗篷
                 ItemDatabase.Modify(1196, item => item.categories = []); // 生命之触
-                ItemDatabase.Modify(1297, item => item.categories = Tools.SetCategories("EMBER")); // 石榴石徽章
-                ItemDatabase.Modify(1298, item => item.categories = Tools.SetCategories("MAGITECH")); // 黄玉徽章
-                ItemDatabase.Modify(1299, item => item.categories = Tools.SetCategories("GLACIER")); // 钻石徽章
+                ItemDatabase.Modify(1297, item => item.categories = Tools.SetCategories(TextFile.Combo_Ember)); // 石榴石徽章
+                ItemDatabase.Modify(1298, item => item.categories = Tools.SetCategories(TextFile.Combo_Magitech)); // 黄玉徽章
+                ItemDatabase.Modify(1299, item => item.categories = Tools.SetCategories(TextFile.Combo_Glacier)); // 钻石徽章
                 ItemDatabase.Modify(1305, item =>
                 {
                     Charm_AddStatByAnotherStat Effect = item.resourcePrefab.GetComponent<Charm_AddStatByAnotherStat>();
@@ -1547,7 +1592,7 @@ namespace SPMod
                     Effect.perBaseStatByLevel = [5, 4, 3, 2];
                     Effect.stats = [Tools.SetStatusGroup("DEBUFF_DAMAGE", 4, 8, 12, 16)];
                     item.isDual = true;
-                    item.categories = Tools.SetCategories("CURSE", "WINDSONG");
+                    item.categories = Tools.SetCategories(TextFile.Combo_Curse, TextFile.Combo_Windsong);
                     item.cannotBeReward = false;
                     item.activeType = EItemActiveType.Default;
                 }); // 红蘑菇
@@ -1806,59 +1851,18 @@ namespace SPMod
                     });
                 }
 
-                foreach (var entry in ModfyisItemRarity)
-                {
-                    ItemDatabase.Modify(entry.Key, item =>
-                    {
-                        item.rarity = entry.Value;
-                        switch (item.rarity)
-                        {
-                            case EItemRarity.Common:
-                                item.cost = CommonCost;
-                                break;
-                            case EItemRarity.Uncommon:
-                                item.cost = UncommonCost;
-                                break;
-                            case EItemRarity.Rare:
-                                item.cost = RareCost;
-                                break;
-                            case EItemRarity.Legend:
-                                item.cost = LegendCost;
-                                break;
-                        }
-                    });
-                }
-
-                foreach (var entry in ModfyisItemStatusInstance)
-                {
-                    ItemDatabase.Modify(entry.Key, item =>
-                    {
-                        if (item.resourcePrefab.TryGetComponent<Charm_StatusInstance>(out var status))
-                        {
-                            int MaxLv = 0;
-                            foreach (StatusGroup Group in entry.Value)
-                            {
-                                if (MaxLv < Group.valuesByLevel.Length) MaxLv = Group.valuesByLevel.Length - 1;
-                            }
-                            status.maxLevel = MaxLv;
-                            status.stats = entry.Value.ToArray();
-                        }
-                    });
-                }
             }
             ItemDatabase.Modify(2058, item => item.activeType = EItemActiveType.Default);
             ItemDatabase.Modify(2059, item => item.activeType = EItemActiveType.Default);
             ItemDatabase.Modify(2060, item => item.activeType = EItemActiveType.Default);
+            LogInfoItem("原版物品数据库处理完成");
         }
 
         public static void OnLoadMiracleDatabase()
         {
+            LogInfoMiracle("开始处理原版奇迹数据库");
             if (ModConfig.Instance.ModifyMiracle)
             {
-                foreach (ModMiracle Data in ModMiraclesData)
-                {
-                    MiracleDatabase.Register(Data.ThisMiracle);
-                }
                 foreach (var entry in ModfyisMiracleStatus)
                 {
                     MiracleDatabase.Modify(entry.Key, modifier =>
@@ -1875,12 +1879,12 @@ namespace SPMod
                 MiracleDatabase.Modify("Elementalist", modifier =>
                 {
                     if (modifier is Miracle_StatusInstance MiracleStatus)
-                        MiracleStatus.categories = ["ELEMENTAL"];
+                        MiracleStatus.categories = [TextFile.Combo_Elemental];
                 });
                 MiracleDatabase.Modify("Berserker", modifier =>
                 {
                     if (modifier is Miracle_StatusInstance MiracleStatus)
-                        MiracleStatus.categories = ["MYSTIC"];
+                        MiracleStatus.categories = [TextFile.Combo_Mystic];
                 });
                 MiracleDatabase.Modify("IntelligenceAgent", modifier =>
                 {
@@ -1902,15 +1906,17 @@ namespace SPMod
                 {
                     if (modifier is Miracle_StatusInstance MiracleStatus)
                     {
-                        MiracleStatus.categories = ["PARTY"];
+                        MiracleStatus.categories = [TextFile.Combo_Party];
                         MiracleStatus.statInfo = Tools.SetStatInfo("ALL_PLAYER_DEFENSE/8=Positive", "ALL_PLAYER_ALL_DAMAGE/8=Positive").ToArray();
                     }
                 });
             }
+            LogInfoMiracle("原版奇迹数据库处理完成");
         }
 
         public static void OnLoadKeywordDatabase()
         {
+            LogInfoStatus("开始处理原版关键词数据库");
             KeywordDatabase.Modify("HighestElementalDamage", modifier =>
             {
                 modifier.description = new LocalizedString("ModKeyword_Stat_ElementalDamage_Effect");
@@ -1928,17 +1934,7 @@ namespace SPMod
             });
             KeywordDatabase.Modify("DebuffDamage", modifier => modifier.visualText = new LocalizedString("ModKeyword_Stat_DeBuffDamage"));
             KeywordDatabase.Modify("DebuffDuration", modifier => modifier.visualText = new LocalizedString("ModKeyword_Stat_DeBuffDuration"));
-            foreach (ModKeyWord Data in ModKeywordEntityData)
-            {
-                KeywordEntity Entity = Data.EndCreate();
-                if (Data.UseKeyWordSpriteName != "")
-                {
-                    Entity.keywordImage = KeywordDatabase.GetEntity(Data.UseKeyWordSpriteName).keywordImage;
-                }
-                KeywordDatabase.Register(Entity);
-            }
-            Tools.InjectKeywordSpriteAssets();
-            ModDamageKey.RegisterAll(ModDamageKeyEntityData);
+            LogInfoStatus("原版关键词数据库处理完成");
         }
 
         private static readonly Dictionary<ulong, GameObject> Lv5 = [];
@@ -1946,6 +1942,7 @@ namespace SPMod
         private static readonly Dictionary<ulong, GameObject> Lv20 = [];
         public static void OnLoadPassiveDatabase()
         {
+            LogInfoPassive("开始处理原版被动数据库");
             foreach(PassiveEntity passive in PassiveDatabase.GetAll())
             {
                 if (passive.lv5PerkPrefab != null && !Lv5.ContainsKey(passive.id)) Lv5.Add(passive.id, passive.lv5PerkPrefab);
@@ -1974,39 +1971,13 @@ namespace SPMod
                     modifier.addStats = ["EXP_DROP/1"];
                 });//机智
             }
+            LogInfoPassive("原版被动数据库处理完成");
         }
 
-        public static Dictionary<string, string> KeyWordToStatusName = [];
-        public static void OnLoadStatusDatabase()
-        {
-            foreach (ModKeyWord Data in ModKeywordEntityData)
-            {
-                if (Data.Status != null)
-                    StatusDatabase.Register(Data.Status);
-            }
-        }
-
-        private static void OnPlayerAvatarSpawnedServerside(PlayerAvatar Player)
-        {
-            if (Player == null) return;
-            Player.AddCustomStatUnsafe(TextFile.WindDamage, KeywordDatabase.GetConstValue("playerDefaultElementalDamage", true));
-        }
+        public static Dictionary<string, string> KeyWordToStatusName => ToolBoxRuntime.KeyWordToStatusNames;
 
         public static void OnAllDatabasesReady()
         {
-            foreach (StatusEntity statusEntity in Resources.LoadAll<StatusEntity>("Status"))
-            {
-                string KeyWord = statusEntity.statKeyword.ToUpper();
-                if (!KeyWordToStatusName.ContainsKey(KeyWord))
-                    KeyWordToStatusName.Add(KeyWord, statusEntity.id);
-            }
-            foreach (ModKeyWord Data in ModKeywordEntityData)
-            {
-                if (Data.Status == null) continue;
-                string KeyWord = Data.Status.statKeyword.ToUpper();
-                if (!KeyWordToStatusName.ContainsKey(KeyWord))
-                    KeyWordToStatusName.Add(KeyWord, Data.Status.id);
-            }
             WeaponPatch.SpecialProjectile_FuryMP_Patch.CreateWindBulletTemplate();
             ModFxPool.Register("CyanOrb", prewarm: 4, max: 16, fps: 30, loop: false, "CyanOrb_1", "CyanOrb_2", "CyanOrb_3", "CyanOrb_4", "CyanOrb_5", "CyanOrb_6", "CyanOrb_7", "CyanOrb_8");
             ModFxPool.Register("AirValveGround", prewarm: 2, max: 8, fps: 18, loop: false,
@@ -2050,27 +2021,7 @@ namespace SPMod
         {
             BrownRabbit2Hit.SafeRemove(Name);
             Deer_Buff.Remove(Name);
-            ColdAngerTime.SafeRemove(Name);
             HeatedBladeStack.SafeRemove(Name);
-        }
-
-        public static int ModifiedCustomStat(UnitAvatar __instance, string id, int result)
-        {
-            string ValueId = id.ToString().ToUpperInvariant();
-            int OrigValue = result;
-            // 一次属性查询只查一次服装，下面四个阶段共用
-            string SkinKey = ModConfig.Instance.EnableCostumeModifier && CostumeSkinKey.TryGetValue(__instance.Name, out string Key) ? Key : "";
-            ModifiedCustomStatAdd(__instance, ValueId, ref result, SkinKey);
-            ModifiedCustomStatMult(__instance, ValueId, ref result, SkinKey);
-            ModifiedCustomStatMultAdd(__instance, ValueId, ref result, SkinKey);
-            int customStatAmp = __instance.GetCustomStatAmp(id);
-            if (customStatAmp != 0)
-            {
-                int AddValue = result - OrigValue;
-                result += AddValue.IntMult(customStatAmp * 0.01f);
-            }
-            ModifiedCustomStatFinally(__instance, ValueId, ref result, SkinKey);
-            return result;
         }
 
         public static void ModifiedCustomStatAdd(UnitAvatar Player, string ID, ref int Result, string SkinKey)
@@ -2081,20 +2032,22 @@ namespace SPMod
                 Result += 10;
             }
 
-            if (PartyStatsGetter.TryGetValue(ID, out Func<AllPlayerStatus, int> GetPartyStats))
+            if (ID.EqualsAny(TextFile.FlameSwordCooldown))
             {
-                Result += GetPartyStats(PartyStats);
-            }
+                // 索利斯·尤巴尔：攻速越高，太阳剑冷却越短。
+                if (Player.IsModWeaponUseNet(WeaponIDs.SolisIubar))
+                    Result += Player.GetCustomStatUnsafe(TextFile.AttackSpeed);
+            }//太阳剑冷却
 
             if (ID.EqualsAny(TextFile.AllDamageBonus))
             {
-                int CoinMult = Player.GetCustomStatUnsafe(TextFile.CoinToDamage);
+                int CoinMult = Player.GetCustomStatUnsafe(ModText.CoinToDamage);
                 if (CoinMult > 0)
                 {
                     int Coin = Player.GetCustomStatUnsafe(TextFile.GoldObtained);
                     Result += (int)MathF.Floor(Coin / CoinMult);
                 }
-                int DTD = Player.GetCustomStatUnsafe(TextFile.DefenseToAllDamage);
+                int DTD = Player.GetCustomStatUnsafe(ModText.DefenseToAllDamage);
                 if (DTD > 0)
                 {
                     Result += (int)MathF.Floor(Player.GetCustomStatUnsafe(TextFile.DamageReduction) / 3);
@@ -2103,14 +2056,14 @@ namespace SPMod
 
             if (ID.EqualsAny(TextFile.MPSkillDamage))
             {
-                int Value = Player.GetCustomStatUnsafe(TextFile.MPRegenToDamage);
+                int Value = Player.GetCustomStatUnsafe(ModText.MPRegenToDamage);
                 if (Value > 0)
                 {
                     Result += (int)MathF.Floor(Player.GetCustomStatUnsafe(TextFile.MPRegen) / Value);
                 }
             }//消耗MP伤害
 
-            if (Player.IsWeaponUseNet(WeaponIDs.Excallion))
+            if (Player.IsModWeaponUseNet(WeaponIDs.Excallion))
             {
                 if (ID.EqualsAny(TextFile.MagicDamageBonus))
                 {
@@ -2119,13 +2072,13 @@ namespace SPMod
                 }
             }//大葱剑 增加魔法伤害
 
-            if (Player.IsWeaponUseNet(WeaponIDs.EternalFrostGreatsword))
+            if (Player.IsModWeaponUseNet(WeaponIDs.EternalFrostGreatsword))
             {
                 if (ID.EqualsAny(TextFile.AdditionalElementalDamageBonus))
                     Result += Player.GetCustomStatUnsafe(TextFile.PhysicalDamage) * 2;
             }//万年冰 武器附加伤害增加
 
-            if (Player.IsWeaponUseNet(WeaponIDs.GreatswordOfExorcism))
+            if (Player.IsModWeaponUseNet(WeaponIDs.GreatswordOfExorcism))
             {
                 if (ID.EqualsAny(TextFile.FixedAttackSpeed))
                 {
@@ -2133,7 +2086,7 @@ namespace SPMod
                 }
             }//驱魔的重剑 冰霜武具冷却速度加攻击速度
 
-            if (Player.IsWeaponUseNet(WeaponIDs.LightningsWrath))
+            if (Player.IsModWeaponUseNet(WeaponIDs.LightningsWrath))
             {
                 if (ID.EqualsAny(TextFile.ElectricDamage))
                 {
@@ -2147,7 +2100,7 @@ namespace SPMod
                 }
             }//雷电之怒
 
-            if (Player.IsWeaponUseNet(WeaponIDs.CrimsonVortex))
+            if (Player.IsModWeaponUseNet(WeaponIDs.CrimsonVortex))
             {
                 if (ID.EqualsAny(TextFile.WoundStack))
                 {
@@ -2156,7 +2109,7 @@ namespace SPMod
                 }
             }//深红漩涡 伤口恶化伤害 伤口恶化上限
 
-            if (Player.IsWeaponUseNet(WeaponIDs.TheIndomitable))
+            if (Player.IsModWeaponUseNet(WeaponIDs.TheIndomitable))
             {
                 if (ID.EqualsAny(TextFile.WeaponRange))
                 {
@@ -2164,7 +2117,7 @@ namespace SPMod
                 }
             }//无垠原野 攻击范围增加
 
-            if (Player.IsWeaponUseNet(WeaponIDs.Negligence))
+            if (Player.IsModWeaponUseNet(WeaponIDs.Negligence))
             {
                 if (ID.EqualsAny(TextFile.SpecialAttackChargeSpeed))
                 {
@@ -2172,7 +2125,7 @@ namespace SPMod
                 }
             }//默杀 特殊攻击速度/特殊攻击蓄力速度
 
-            if (Player.IsWeaponUseNet(WeaponIDs.Heidi))
+            if (Player.IsModWeaponUseNet(WeaponIDs.Heidi))
             {
                 if (ID.EqualsAny(TextFile.DashAttackDamageBonus))
                 {
@@ -2183,7 +2136,7 @@ namespace SPMod
                 }
             }//海蒂 最终攻击速度 冲刺攻击伤害
 
-            if (Player.IsWeaponUseNet(WeaponIDs.CloudGatherer))
+            if (Player.IsModWeaponUseNet(WeaponIDs.CloudGatherer))
             {
                 if (ID.EqualsAny(TextFile.LightningCrossbow))
                 {
@@ -2192,7 +2145,7 @@ namespace SPMod
                 }
             }//聚云者
 
-            if (Player.IsWeaponUseNet(WeaponIDs.Minigun))
+            if (Player.IsModWeaponUseNet(WeaponIDs.Minigun))
             {
                 if (ID.EqualsAny(TextFile.LightningCrossbow))
                 {
@@ -2200,18 +2153,18 @@ namespace SPMod
                 }
             }//迷你机枪 闪电箭概率增加
 
-            if (Player.IsWeaponUseNet(WeaponIDs.LightningGreatSwordE3G))
+            if (Player.IsModWeaponUseNet(WeaponIDs.LightningGreatSwordE3G))
             {
                 if (ID.EqualsAny(TextFile.SpecialAttackChargeSpeed))
                 {
                     Result += Player.GetCustomStatUnsafe(TextFile.DarkCloudSpeed);
-                    float Value = Player.GetCustomStatUnsafe(TextFile.DarkCloudAtkSpeedBonus) * 0.01f;
+                    float Value = Player.GetStatPercent(TextFile.DarkCloudAtkSpeedBonus);
                     if (Value > 0)
                         Result += Player.GetCustomStatUnsafe(TextFile.AttackSpeed).IntMult(Value);
                 }
             }//雷剑E3G
 
-            if (Player.IsWeaponUseNet(WeaponIDs.BlizzardsEve))
+            if (Player.IsModWeaponUseNet(WeaponIDs.BlizzardsEve))
             {
                 if (ID.EqualsAny(TextFile.DashRecovery))
                 {
@@ -2219,7 +2172,7 @@ namespace SPMod
                 }
             }//暴风雪之锤 冰霜武具充能效率增加冲刺恢复速度
 
-            if (Player.IsWeaponUseNet(WeaponIDs.LightningGreatSwordS3G))
+            if (Player.IsModWeaponUseNet(WeaponIDs.LightningGreatSwordS3G))
             {
                 if (ID.EqualsAny(TextFile.ElectricLuck))
                 {
@@ -2227,7 +2180,7 @@ namespace SPMod
                 }
             }//雷剑S3G 额外触电概率增加
 
-            if (Player.IsWeaponUseNet(WeaponIDs.SpikeClub))
+            if (Player.IsModWeaponUseNet(WeaponIDs.SpikeClub))
             {
                 if (ID.EqualsAny(TextFile.WeaponCritical))
                 {
@@ -2235,7 +2188,7 @@ namespace SPMod
                 }
             }//荆棘棍
 
-            if (Player.IsWeaponUseNet(WeaponIDs.SwarmingShadow, WeaponIDs.SwiftRegret, WeaponIDs.Compliance, WeaponIDs.ScatteredLonging))
+            if (Player.IsModWeaponUseNet(WeaponIDs.SwarmingShadow, WeaponIDs.SwiftRegret, WeaponIDs.Compliance, WeaponIDs.ScatteredLonging))
             {
                 if (ID.EqualsAny(TextFile.SpecialAttackChargeSpeed))
                 {
@@ -2247,7 +2200,7 @@ namespace SPMod
                 }
             }//聚集的阴影
 
-            if (Player.IsWeaponUseNet(WeaponIDs.Compliance))
+            if (Player.IsModWeaponUseNet(WeaponIDs.Compliance))
             {
                 if (ID.EqualsAny(TextFile.SpecialAttackDamageBonus))
                 {
@@ -2259,7 +2212,7 @@ namespace SPMod
                 }
             }//顺从的姿态
 
-            if (Player.IsWeaponUseNet(WeaponIDs.Minimalism, WeaponIDs.TheSecond, WeaponIDs.BlackIronHalberd))
+            if (Player.IsModWeaponUseNet(WeaponIDs.Minimalism, WeaponIDs.TheSecond, WeaponIDs.BlackIronHalberd))
             {
                 int Add = 40;
                 if (Player.GetWeaponType(WeaponIDs.BlackIronHalberd))
@@ -2270,7 +2223,7 @@ namespace SPMod
                 }
             }//极简主义 第二次 黑铁戟 攻击速度
 
-            if (Player.IsWeaponUseNet(WeaponIDs.DarkVeil))
+            if (Player.IsModWeaponUseNet(WeaponIDs.DarkVeil))
             {
                 if (WeaponPatch.DarkVeilBuff.TryGetValue(Player, out CharacterBuff Buff) && !Buff.IsEndBuff)
                 {
@@ -2282,7 +2235,7 @@ namespace SPMod
                 }
             }//黑幕 支配效果增强
 
-            if (Player.IsWeaponUseNet(WeaponIDs.KalimsForm))
+            if (Player.IsModWeaponUseNet(WeaponIDs.KalimsForm))
             {
                 if (ID.EqualsAny(TextFile.JellyfishDoubleAttack))
                 {
@@ -2300,7 +2253,7 @@ namespace SPMod
                 }
             }//卡里姆的形象 减益伤害增加 基础水母伤害减少 受到减益伤害和毒减益伤害加成
 
-            if (Player.IsWeaponUseNet(WeaponIDs.SolisEkli))
+            if (Player.IsModWeaponUseNet(WeaponIDs.SolisEkli))
             {
                 if (ID.EqualsAny(TextFile.WeaponRange))
                 {
@@ -2308,7 +2261,7 @@ namespace SPMod
                 }
             }//叶克里 太阳剑增强影响攻击速度和范围
 
-            if (Player.IsWeaponUseNet(WeaponIDs.Viduka))
+            if (Player.IsModWeaponUseNet(WeaponIDs.Viduka))
             {
                 if (ID.EqualsAny(TextFile.EnhancedChakram))
                 {
@@ -2316,7 +2269,7 @@ namespace SPMod
                 }
             }//比杜卡 飞轮受攻击速度加成
 
-            if (Player.IsWeaponUseNet(WeaponIDs.CreepingDespair))
+            if (Player.IsModWeaponUseNet(WeaponIDs.CreepingDespair))
             {
                 if (ID.EqualsAny(TextFile.FuryInvincibilitTime))
                 {
@@ -2324,7 +2277,7 @@ namespace SPMod
                 }
             }//爬行的绝望 狂怒无敌时间增加
 
-            if (Player.IsWeaponUseNet(WeaponIDs.RuadhsleaSpear))
+            if (Player.IsModWeaponUseNet(WeaponIDs.RuadhsleaSpear))
             {
                 if (ID.EqualsAny(TextFile.DashAttackDamageBonus))
                 {
@@ -2335,7 +2288,7 @@ namespace SPMod
                 }
             }//突击枪普阿尔斯卡 层数增加冲刺攻击伤害
 
-            if (Player.IsWeaponUseNet(WeaponIDs.ColdAnger))
+            if (Player.IsModWeaponUseNet(WeaponIDs.ColdAnger))
             {
                 if (ID.EqualsAny(TextFile.FollowerDamage, TextFile.FollowerAttackSpeed))
                 {
@@ -2343,7 +2296,7 @@ namespace SPMod
                 }
             }//冰冷愤怒 增加同伴伤害和攻击速度
 
-            if (Player.IsWeaponUseNet(WeaponIDs.ExpansionDevice))
+            if (Player.IsModWeaponUseNet(WeaponIDs.ExpansionDevice))
             {
                 if (ID.EqualsAny(TextFile.CrossbowAmmo))
                 {
@@ -2352,7 +2305,7 @@ namespace SPMod
                 }
             }//扩展装置 弹药数量
 
-            if (Player.IsWeaponUseNet(WeaponIDs.YuisShortDagger))
+            if (Player.IsModWeaponUseNet(WeaponIDs.YuisShortDagger))
             {
                 if (ID.EqualsAny(TextFile.CooldownRecoverySpeed))
                 {
@@ -2370,7 +2323,7 @@ namespace SPMod
                 }
             }//优衣的短匕首
 
-            if (Player.IsWeaponUseNet(WeaponIDs.WeightOfTheSea))
+            if (Player.IsModWeaponUseNet(WeaponIDs.WeightOfTheSea))
             {
                 if (ID.EqualsAny(TextFile.LastBasicAttackDamage))
                 {
@@ -2378,7 +2331,7 @@ namespace SPMod
                 }
             }//海猫 攻击速度转最后一击伤害
 
-            if (Player.IsWeaponUseNet(WeaponIDs.OraclesStaff))
+            if (Player.IsModWeaponUseNet(WeaponIDs.OraclesStaff))
             {
                 if (ID.EqualsAny(TextFile.FrostRelicDamage))
                 {
@@ -2386,7 +2339,7 @@ namespace SPMod
                 }
             }//巫女的预言
 
-            if (Player.IsWeaponUseNet(WeaponIDs.GuardiansReturn))
+            if (Player.IsModWeaponUseNet(WeaponIDs.GuardiansReturn))
             {
                 if (ID.EqualsAny(TextFile.MeleeDamage))
                 {
@@ -2394,7 +2347,7 @@ namespace SPMod
                 }
             }//归来守护
 
-            if (Player.IsWeaponUseNet(WeaponIDs.LightlessBlade))
+            if (Player.IsModWeaponUseNet(WeaponIDs.LightlessBlade))
             {
                 if (ID.EqualsAny(TextFile.Thorns))
                 {
@@ -2402,18 +2355,18 @@ namespace SPMod
                 }
             }//希望的影子
 
-            if (Player.IsWeaponUseNet(WeaponIDs.Kusanagi))
+            if (Player.IsModWeaponUseNet(ModWeaponIDs.Kusanagi))
             {
                 if (ID.EqualsAny(TextFile.WeaponRange))
                 {
                     if (WeaponPatch.KusanagiState.IsStuck(Player))
                     {
-                        Result += Player.GetCustomStatUnsafe(TextFile.WindSwordRange);
+                        Result += Player.GetCustomStatUnsafe(ModText.WindSwordRange);
                     }
                 }
             }//天丛云剑
 
-            if (Player.IsWeaponUseNet(WeaponIDs.Kusanagi))
+            if (Player.IsModWeaponUseNet(ModWeaponIDs.Kusanagi))
             {
             }
 
@@ -2443,7 +2396,7 @@ namespace SPMod
             {
                 if (ID.EqualsAny("PHYSICALDAMAGE"))
                 {
-                    float EvToPD = Player.GetCustomStat(ECustomStat.Evasion) * 0.01f;
+                    float EvToPD = Player.GetStatPercent(ECustomStat.Evasion);
                     Result += (int)(EvToPD * 0.4f);
                 }
             }//棕兔3 物理伤害增加基于闪避率
@@ -2568,7 +2521,7 @@ namespace SPMod
         public static void ModifiedCustomStatMult(UnitAvatar Player, string ID, ref int Result, string SkinKey)
         {
 
-            if (Player.IsWeaponUseNet(WeaponIDs.GunpowderSynthesis))
+            if (Player.IsModWeaponUseNet(WeaponIDs.GunpowderSynthesis))
             {
                 if (ID.EqualsAny("WEAPONRANGE"))
                 {
@@ -2576,7 +2529,7 @@ namespace SPMod
                 }
             }//火药合成 乘算增加攻击范围
 
-            if (Player.IsWeaponUseNet(WeaponIDs.StarTwinkle))
+            if (Player.IsModWeaponUseNet(WeaponIDs.StarTwinkle))
             {
                 if (ID.EqualsAny("PLANETDAMAGE", "PLANETATTACKSPEED"))
                 {
@@ -2586,7 +2539,7 @@ namespace SPMod
                     StarTwinkle_AddDamage.Add(Player.Name);
             }//星光闪烁 行星伤害和攻速乘算增加
 
-            if (Player.IsWeaponUseNet(WeaponIDs.LightningGreatSwordE3G))
+            if (Player.IsModWeaponUseNet(WeaponIDs.LightningGreatSwordE3G))
             {
                 if (ID.EqualsAny(TextFile.SpecialAttackRange))
                 {
@@ -2595,7 +2548,7 @@ namespace SPMod
                 }
             }//E3G 根据箭头概率特殊攻击范围乘算增加%
             
-            if (Player.IsWeaponUseNet(WeaponIDs.FiaolasJudgmentStaff))
+            if (Player.IsModWeaponUseNet(WeaponIDs.FiaolasJudgmentStaff))
             {
                 if (ID.EqualsAny(TextFile.BurnSpeed))
                 {
@@ -2816,7 +2769,7 @@ namespace SPMod
                 }
             }//强化还击剑碎片
 
-            if (Player.IsWeaponUseNet(WeaponIDs.CloudGatherer))
+            if (Player.IsModWeaponUseNet(WeaponIDs.CloudGatherer))
             {
                 if (ID.EqualsAny("LIGHTNINGCROSSBOW_CLOUD"))
                 {
@@ -2824,7 +2777,7 @@ namespace SPMod
                 }
             }//聚云者 不再启用原本的效果
 
-            if (Player.IsWeaponUseNet(WeaponIDs.BeastMarksSwordHou))
+            if (Player.IsModWeaponUseNet(WeaponIDs.BeastMarksSwordHou))
             {
                 if (ID.EqualsAny("EVASIONSHEATH"))
                 {
@@ -2832,7 +2785,7 @@ namespace SPMod
                 }
             }//怪刀毫羽 不再启用原本的效果
 
-            if (Player.IsWeaponUseNet(WeaponIDs.SilenceofEverfrost))
+            if (Player.IsModWeaponUseNet(WeaponIDs.SilenceofEverfrost))
             {
                 if (ID.EqualsAny("ECHOOFTHEGLACIERPARRY"))
                 {
@@ -2840,7 +2793,7 @@ namespace SPMod
                 }
             }//冰刀 不再启用原本的效果
 
-            if (Player.IsWeaponUseNet(WeaponIDs.RuadhsleaSpear))
+            if (Player.IsModWeaponUseNet(WeaponIDs.RuadhsleaSpear))
             {
                 if (ID.EqualsAny(TextFile.WeaponDamageBonusByDashCount))
                 {
@@ -2848,7 +2801,7 @@ namespace SPMod
                 }
             }//红枪 不再启用原本的效果
 
-            if (Player.IsWeaponUseNet(WeaponIDs.UnboundImmersion))
+            if (Player.IsModWeaponUseNet(WeaponIDs.UnboundImmersion))
             {
                 if (ID.EqualsAny(TextFile.EvasionFuryNext))
                 {
@@ -2856,7 +2809,7 @@ namespace SPMod
                 }
             }//无尽沉浸 不再启用原本的效果
 
-            if (Player.IsWeaponUseNet(WeaponIDs.BountyHunter))
+            if (Player.IsModWeaponUseNet(WeaponIDs.BountyHunter))
             {
                 if (ID.EqualsAny(TextFile.DashCountDamage))
                 {
@@ -2864,7 +2817,7 @@ namespace SPMod
                 }
             }//赏金猎人 不再启用原本的效果
 
-            if (Player.IsWeaponUseNet(WeaponIDs.GardenofNeedleIce))
+            if (Player.IsModWeaponUseNet(WeaponIDs.GardenofNeedleIce))
             {
                 if (ID.EqualsAny(TextFile.IcicleVineOrbit))
                 {
@@ -3009,7 +2962,7 @@ namespace SPMod
                 case "Bird_2":
                 {
                     Stats = ["DASH_RECOVERY_SPEED/-20"];
-                    if (GetModItem.TryGetValue("WindSpriteHairWax", out ItemEntity ModItem))
+                    if (WindSpriteHairWax.Item is ItemEntity ModItem)
                         Item = [ModItem];
                     break;
                 }
@@ -3037,7 +2990,7 @@ namespace SPMod
                 case "Luck_3":
                 {
                     Stats = Array.Empty<string>();
-                    if (GetModItem.TryGetValue("LuckyCoin", out ItemEntity ModItem))
+                    if (LuckyCoin.Item is ItemEntity ModItem)
                         Item = [ModItem];
                     break;
                 }
@@ -3087,14 +3040,14 @@ namespace SPMod
                 {
                     Stats = ["PLANET_ATTACK_SPEED/20", "ATTACK_SPEED/-30"];
                     Item = Array.Empty<ItemEntity>();
-                    if (GetModItem.TryGetValue("DeepSpaceObserver", out ItemEntity ModItem))
+                    if (DeepSpaceObserver.Item is ItemEntity ModItem)
                         Item = [ModItem];
                     break;
                 }
                 case "Crocodile_2":
                 {
                     Stats = Array.Empty<string>();
-                    if (GetModItem.TryGetValue("AlchemistsFlask", out ItemEntity ModItem))
+                    if (AlchemistsFlask.Item is ItemEntity ModItem)
                         Item = [ModItem];
                     break;
                 }
@@ -3106,7 +3059,7 @@ namespace SPMod
                 case "WhiteRabbit_2":
                 {
                     Stats = ["HIGHEST_ELEMENTAL_DAMAGE/4"];
-                    if (GetModItem.TryGetValue("HeartofElements", out ItemEntity ModItem))
+                    if (HeartofElements.Item is ItemEntity ModItem)
                         Item = [ModItem];
                     break;
                 }
@@ -3159,7 +3112,7 @@ namespace SPMod
                 case "Squirrel_3":
                 {
                     Stats = Array.Empty<string>();
-                    if (GetModItem.TryGetValue("MysteryBox", out ItemEntity ModItem))
+                    if (MysteryBox.Item is ItemEntity ModItem)
                         Item = [ModItem];
                     break;
                 }
@@ -3202,7 +3155,7 @@ namespace SPMod
                 case "ForestCat_3":
                 {
                     Stats = ["NEGOTIATION/-20"];
-                    if (GetModItem.TryGetValue("MidasRing", out ItemEntity ModItem))
+                    if (MidasRing.Item is ItemEntity ModItem)
                         Item = [ModItem];
                     break;
                 }

@@ -44,8 +44,8 @@ namespace SPMod.ModContent
             if (NetworkAvatar)
             {
                 PlayerStack = NetworkServer.connections.Count;
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.AllPlayerDefense, ValueByLevel.SafeRandomAccess(CurrentLevelToIdx()) * PlayerStack);
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.AllPlayerAllDamage, Value2ByLevel.SafeRandomAccess(CurrentLevelToIdx()) * PlayerStack);
+                NetworkAvatar.AddCustomStatUnsafe(ModText.AllPlayerDefense, ValueByLevel.SafeRandomAccess(CurrentLevelToIdx()) * PlayerStack);
+                NetworkAvatar.AddCustomStatUnsafe(ModText.AllPlayerAllDamage, Value2ByLevel.SafeRandomAccess(CurrentLevelToIdx()) * PlayerStack);
             }
         }
 
@@ -55,12 +55,12 @@ namespace SPMod.ModContent
             if (NetworkAvatar && maxLevel > 0)
             {
                 int Level = LevelToIdx(oldLevel);
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.AllPlayerDefense, -ValueByLevel.SafeRandomAccess(Level) * PlayerStack);
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.AllPlayerAllDamage, -ValueByLevel.SafeRandomAccess(Level) * PlayerStack);
+                NetworkAvatar.AddCustomStatUnsafe(ModText.AllPlayerDefense, -ValueByLevel.SafeRandomAccess(Level) * PlayerStack);
+                NetworkAvatar.AddCustomStatUnsafe(ModText.AllPlayerAllDamage, -ValueByLevel.SafeRandomAccess(Level) * PlayerStack);
                 PlayerStack = NetworkServer.connections.Count;
                 Level = LevelToIdx(newLevel);
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.AllPlayerDefense, ValueByLevel.SafeRandomAccess(Level) * PlayerStack);
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.AllPlayerAllDamage, Value2ByLevel.SafeRandomAccess(Level) * PlayerStack);
+                NetworkAvatar.AddCustomStatUnsafe(ModText.AllPlayerDefense, ValueByLevel.SafeRandomAccess(Level) * PlayerStack);
+                NetworkAvatar.AddCustomStatUnsafe(ModText.AllPlayerAllDamage, Value2ByLevel.SafeRandomAccess(Level) * PlayerStack);
             }
         }
 
@@ -69,8 +69,8 @@ namespace SPMod.ModContent
             base.OnDisabledEffect();
             if (NetworkAvatar)
             {
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.AllPlayerDefense, -ValueByLevel.SafeRandomAccess(CurrentLevelToIdx()) * PlayerStack);
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.AllPlayerAllDamage, -Value2ByLevel.SafeRandomAccess(CurrentLevelToIdx()) * PlayerStack);
+                NetworkAvatar.AddCustomStatUnsafe(ModText.AllPlayerDefense, -ValueByLevel.SafeRandomAccess(CurrentLevelToIdx()) * PlayerStack);
+                NetworkAvatar.AddCustomStatUnsafe(ModText.AllPlayerAllDamage, -Value2ByLevel.SafeRandomAccess(CurrentLevelToIdx()) * PlayerStack);
                 PlayerStack = 0;
             }
         }

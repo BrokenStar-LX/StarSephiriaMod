@@ -91,7 +91,7 @@ namespace SPMod.ModContent
         private void OnSpecialAttackHit(CombatBehaviour victim, DamageInstance damage, ProjectileBase projectile)
         {
             if (!IsEffectEnabled || NetworkAvatar == null) return;
-            int Charges = Mathf.Max(0, NetworkAvatar.GetCustomStatUnsafe(TextFile.WindPivotEffect));
+            int Charges = Mathf.Max(0, NetworkAvatar.GetCustomStatUnsafe(ModText.WindPivotEffect));
             if (Charges <= 0) return;
             float Weight = this.GetWeaponWeight();
             if (Weight <= 0f) return;

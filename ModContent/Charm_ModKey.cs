@@ -1,4 +1,4 @@
-﻿using Mirror;
+using Mirror;
 using SPMod.Tool;
 using System.Collections.Generic;
 using UnityEngine;
@@ -49,7 +49,7 @@ namespace SPMod.ModContent
 
         public void OnClientValues(int A, int B)
         {
-            ElementalType = Mathf.Clamp(A, 0, EffectConstant.BaseStatsName.Count - 1);
+            ElementalType = Mathf.Clamp(A, 0, BaseStatsName.Count - 1);
             RefreshStats();
             itemUpdateDirtyBit = true;
         }
@@ -68,7 +68,7 @@ namespace SPMod.ModContent
         private void RefreshStats()
         {
             string Value = "PHYSICAL_DAMAGE";
-            if (Tools.GetKeyWordToStatus(EffectConstant.BaseStatsName.SafeRandomAccess(ElementalType), out string TargetName))
+            if (Tools.GetKeyWordToStatus(BaseStatsName.SafeRandomAccess(ElementalType), out string TargetName))
             {
                 Value = TargetName;
             }
@@ -120,17 +120,17 @@ namespace SPMod.ModContent
         }
         public override IEnumerable<string> GetItemCategory()
         {
-            string Category = "STURDY";
+            string Category = TextFile.Combo_Sturdy;
             switch (ElementalType)
             {
                 case 1:
-                    Category = "EMBER";
+                    Category = TextFile.Combo_Ember;
                     break;
                 case 2:
-                    Category = "GLACIER";
+                    Category = TextFile.Combo_Glacier;
                     break;
                 case 3:
-                    Category = "MAGITECH";
+                    Category = TextFile.Combo_Magitech;
                     break;
                 case 4:
                     Category = "HURRICANE";
@@ -171,7 +171,7 @@ namespace SPMod.ModContent
                 BroadcastCooldown();
             }
             ElementalType += 1;
-            if (ElementalType >= EffectConstant.BaseStatsName.Count) ElementalType = 0;
+            if (ElementalType >= BaseStatsName.Count) ElementalType = 0;
             RefreshStats();
             if (IsEffectEnabled) OnUpdatedLevel(CurrentLevelToIdx(), CurrentLevelToIdx());
             NextValueBroadcastTime = (float)NetworkTime.time + 2f;

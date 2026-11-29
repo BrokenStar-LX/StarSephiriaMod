@@ -1,4 +1,4 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using Mirror;
 using SPMod.ModContent;
 using SPMod.Tool;
@@ -18,7 +18,6 @@ namespace SPMod
     public static class DungeonPatchs
     {
         public static int NumberofReincarnations = 0;
-        public static event Action? OnEnterDungeonFromTown;
         public static readonly FieldInfo eachStageHeadsField = AccessTools.Field(typeof(DungeonManager), "eachStageHeads");
         private static readonly FieldInfo? stageOrderField = AccessTools.Field(typeof(DungeonManager), "stageOrder");
         private static Coroutine? AllTeleport = null;
@@ -26,9 +25,12 @@ namespace SPMod
 
         static DungeonPatchs()
         {
-            OnEnterDungeonFromTown += InitializeModGameDataOnEnter;
-            OnEnterDungeonFromTown += GrantBossRushFirstFloorSlots;
-            OnEnterDungeonFromTown += ClearWindSwordRunesOnEnter;
+            // 触发检测已迁到工具库 GameTriggers；这里只订阅 SPMod 自己的进本逻辑。
+            GameTriggers.OnEnterDungeonFromTown += InitializeModGameDataOnEnter;
+            GameTriggers.OnEnterDungeonFromTown += ResetSessionStateOnEnter;
+            GameTriggers.OnEnterDungeonFromTown += GrantBossRushFirstFloorSlots;
+            GameTriggers.OnEnterDungeonFromTown += ClearWindSwordRunesOnEnter;
+            GameTriggers.OnEnterDungeonFromTownDetailed += stageName => StarSephiriaMod.LogInfoDungeon($"传送名：{stageName}");
         }
 
         public static float Seed = 0;
@@ -219,6 +221,21 @@ namespace SPMod
                 SaveManager.CurrentRun.SetFloat("[Star's Sephiria Mod]HardMod_AddLife", 0f);
                 SaveManager.CurrentRun.SetInt("[Star's Sephiria Mod]InfiniteMode_NumberofReincarnations", NumberofReincarnations);
             }
+        }
+
+        /// <summary>从城镇进入地牢时重置本局统计和金币快照。</summary>
+        private static void ResetSessionStateOnEnter()
+        {
+            NumberofReincarnations = 0;
+
+            if (UseDPS)
+            {
+                DPSData.Clear();
+                UseQQBossDamage.Clear();
+                UseDPS = false;
+            }
+            if (NoHitCount.Count > 0)
+                NoHitCount.Clear();
         }
 
         private static void InitializeModGameDataOnEnter()
@@ -541,7 +558,7 @@ namespace SPMod
             }
             if (Floor.Contains(FloorName)) return;
 
-            avatar.AddMoney(100.IntMult(1f + avatar.GetCustomStatUnsafe(TextFile.MoneyDrop) * 0.01f));
+            avatar.AddMoney(100.IntMult(avatar.GetStatMultiplier(TextFile.MoneyDrop)));
             LevelController Level = avatar.GetComponent<LevelController>();
             int Add = StarSephiriaMod.CustomExpTable[Level.currentLevel - 1];
             if (Level.currentLevel - 2 > 0)
@@ -551,7 +568,7 @@ namespace SPMod
             float Value = HardModAddLife * (1f + HardModAddLife * 2);
             if (Value > 0f)
             {
-                float Mult = 1f + avatar.GetCustomStatUnsafe(TextFile.EXPDrop) * 0.01f;
+                float Mult = avatar.GetStatMultiplier(TextFile.EXPDrop);
                 Level?.AddExp(Add.IntMult(Value * 0.15f * Mult));
             }
             Floor.Add(FloorName);
@@ -612,26 +629,13 @@ namespace SPMod
                 if (PartyStatsTimer < 0.2f) return;
                 PartyStatsTimer = 0f;
 
-                AllPlayerStatus NewValue = Tools.GetMaxPlayerStatus();
-                if (StarSephiriaMod.PartyStats.SameAs(NewValue)) return;
-
-                StarSephiriaMod.PartyStats = NewValue;
+                if (!PartyStatsRegistry.RefreshCurrent()) return;
                 if (!__instance.isServer) return;
                 foreach (PlayerSpawner Spawner in PlayerSpawner.MultiplayerList.ToList())
                 {
                     if (Spawner.PlayerAvatar == null) continue;
-                    UnitAvatar_Patches.RefreshElementalBonus(Spawner.PlayerAvatar);
+                    ElementBonus.Refresh(Spawner.PlayerAvatar);
                 }
-            }
-
-            [HarmonyPatch("LoadStageAndMove")]
-            [HarmonyPrefix]
-            static void LoadStageAndMove_Prefix(DungeonManager __instance, string stageName)
-            {
-                StarSephiriaMod.LogInfoDungeon($"传送名：{stageName}");
-                // 前缀时 IsInDungeon 仍是进入前的值；地牢内读档恢复时为 1，城镇进入时为 0
-                if (__instance.isServer && __instance.dungeonEnvironment.GetValueOrDefault("IsInDungeon", 0) <= 0)
-                    OnEnterDungeonFromTown?.Invoke();
             }
 
             [HarmonyPatch("LoadDungeon")]
@@ -908,7 +912,7 @@ namespace SPMod
                     DPSData.SafeRemove(RemovePlayer);
                 StarSephiriaMod.InitializeModStat(name);
                 PlayerReduceInBossRushMod();
-                StarSephiriaMod.LogInfo($"删除{name}的各项数据记录");
+                StarSephiriaMod.LogInfoDungeon($"删除{name}的各项数据记录");
             }
         }
 
@@ -1576,7 +1580,7 @@ namespace SPMod
                     if (PlayerSpawner.MultiplayerList.Count <= 1)
                     {
                         PlayerAvatar Player = PlayerSpawner.MultiplayerList[0].PlayerAvatar;
-                        NoHitCount.Add(Player, new NoHitRecord(Player.GetCustomStatUnsafe(TextFile.CurrentRosion)));
+                        NoHitCount.Add(Player, new NoHitRecord(Player.GetCustomStatUnsafe(ModText.CurrentRosion)));
                     }
                     if (ModConfig.HardMode > 0)
                     {
@@ -1617,14 +1621,6 @@ namespace SPMod
                     StarSephiriaMod.LogError($"[BossSpawner][OnStartServer_Prefix]出错: {ex.Message}");
                     return true;
                 }
-            }
-
-            [HarmonyPatch("ServerEndBossDramaticDie")]
-            [HarmonyPostfix]
-            static void ServerEndBossDramaticDie_Postfix(BossSpawner __instance)
-            {
-                if (!ModConfig.BossRushMode || !__instance.isServer) return;
-                DungeonPatchs.NotifySpawnerBossDefeated(__instance);
             }
 
             [HarmonyPatch("ApplyClearProgressionLocal")]

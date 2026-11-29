@@ -1,4 +1,4 @@
-﻿using Mirror;
+using Mirror;
 using SPMod.Tool;
 using System;
 using System.Collections;
@@ -32,7 +32,7 @@ namespace SPMod.ModContent
                 text = CalculateDamage(this).ToString("#0");
             return
             [
-                new("Damage", text, EffectConstant.WeaponColor),
+                new("Damage", text, WeaponColor),
                 new("Mult", MultByLevel.SafeRandomAccess(LevelToIdx(level)).ToString() + "%", GetPositiveColor(virtualLevelOffset)),
             ];
         }
@@ -158,7 +158,7 @@ namespace SPMod.ModContent
             BroadcastState(EventCast);
             if (UIManager.Instance && NetworkAvatar)
             {
-                UIManager.Pool.Spawn<UI_DamageParticle>(NetworkAvatar.transform.position + (Vector3)UnityEngine.Random.insideUnitCircle).SetDamage("Stealth!", EffectConstant.DefenseColor);
+                UIManager.Pool.Spawn<UI_DamageParticle>(NetworkAvatar.transform.position + (Vector3)UnityEngine.Random.insideUnitCircle).SetDamage("Stealth!", DefenseColor);
             }
             UseEffect = false;
         }
@@ -205,7 +205,7 @@ namespace SPMod.ModContent
             MeleeCollision.Pool.Spawn(Shoot, position, true, EDamageFromType.None, DamageId, Damage, 25, 2f, NetworkAvatar, NetworkAvatar.GetHostileFactionLayers(EDamageFromType.None), 0.3f, position, position, null, null, 0f, EDamageElementalType.Physical, false);
             if (UIManager.Instance && NetworkAvatar)
             {
-                UIManager.Pool.Spawn<UI_DamageParticle>(NetworkAvatar.transform.position + (Vector3)UnityEngine.Random.insideUnitCircle).SetDamage("Sakuragi!", EffectConstant.DefenseColor);
+                UIManager.Pool.Spawn<UI_DamageParticle>(NetworkAvatar.transform.position + (Vector3)UnityEngine.Random.insideUnitCircle).SetDamage("Sakuragi!", DefenseColor);
             }
             if (isClient) PlaySwingFx();
             BroadcastState(EventStrike);
@@ -236,13 +236,13 @@ namespace SPMod.ModContent
             if (Event == EventCast)
             {
                 if (UIManager.Instance && NetworkAvatar)
-                    UIManager.Pool.Spawn<UI_DamageParticle>(NetworkAvatar.transform.position + (Vector3)UnityEngine.Random.insideUnitCircle).SetDamage("Stealth!", EffectConstant.DefenseColor);
+                    UIManager.Pool.Spawn<UI_DamageParticle>(NetworkAvatar.transform.position + (Vector3)UnityEngine.Random.insideUnitCircle).SetDamage("Stealth!", DefenseColor);
             }
             else if (Event == EventStrike)
             {
                 PlaySwingFx();
                 if (UIManager.Instance && NetworkAvatar)
-                    UIManager.Pool.Spawn<UI_DamageParticle>(NetworkAvatar.transform.position + (Vector3)UnityEngine.Random.insideUnitCircle).SetDamage("Sakuragi!", EffectConstant.DefenseColor);
+                    UIManager.Pool.Spawn<UI_DamageParticle>(NetworkAvatar.transform.position + (Vector3)UnityEngine.Random.insideUnitCircle).SetDamage("Sakuragi!", DefenseColor);
             }
         }
 
@@ -253,7 +253,7 @@ namespace SPMod.ModContent
 
         public float GetDamage(UnitAvatar avatar)
         {
-            float Damage = avatar.GetCustomStatUnsafe(TextFile.Evasion) * 0.01f;
+            float Damage = avatar.GetStatPercent(TextFile.Evasion);
             float Mult = MultByLevel.SafeRandomAccess(CurrentLevelToIdx()) * 0.01f;
             return Damage * Mult;
         }

@@ -21,7 +21,7 @@ namespace SPMod.ModContent
         protected override void OnEnabledEffect()
         {
             base.OnEnabledEffect();
-            if (NetworkAvatar) NetworkAvatar.AddCustomStatUnsafe(TextFile.ScoreCount, 1);
+            if (NetworkAvatar) NetworkAvatar.AddCustomStatUnsafe(ModText.ScoreCount, 1);
             ReInstance();
             LoadInstance();
         }
@@ -29,7 +29,7 @@ namespace SPMod.ModContent
         protected override void OnDisabledEffect()
         {
             base.OnDisabledEffect();
-            if (NetworkAvatar) NetworkAvatar.AddCustomStatUnsafe(TextFile.ScoreCount, -1);
+            if (NetworkAvatar) NetworkAvatar.AddCustomStatUnsafe(ModText.ScoreCount, -1);
             ReInstance();
         }
 
@@ -60,7 +60,7 @@ namespace SPMod.ModContent
         {
             if (NetworkAvatar)
             {
-                Add = NetworkAvatar.GetCustomStatUnsafe(TextFile.ScoreCount);
+                Add = NetworkAvatar.GetCustomStatUnsafe(ModText.ScoreCount);
                 if (Add > 0)
                 {
                     int Count = CurrentLevelToIdx() + 1;
@@ -78,7 +78,7 @@ namespace SPMod.ModContent
         {
             if (NetworkAvatar && CheckTime.Update(Time.deltaTime))
             {
-                if (Add != NetworkAvatar.GetCustomStatUnsafe(TextFile.ScoreCount))
+                if (Add != NetworkAvatar.GetCustomStatUnsafe(ModText.ScoreCount))
                 {
                     ReInstance();
                     LoadInstance();

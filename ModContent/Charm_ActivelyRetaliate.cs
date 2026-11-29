@@ -1,4 +1,4 @@
-﻿using Mirror;
+using Mirror;
 using SPMod.Tool;
 using UnityEngine;
 
@@ -19,7 +19,7 @@ namespace SPMod.ModContent
             return
             [
                 new("Mult", text + "%", GetPositiveColor(virtualLevelOffset)),
-                new("Damage", text2,  EffectConstant.WeaponColor),
+                new("Damage", text2,  WeaponColor),
             ];
         }
         protected override void OnEnabledEffect()
@@ -63,8 +63,8 @@ namespace SPMod.ModContent
 
         public float GetDamage(UnitAvatar avatar)
         {
-            float Value = avatar.GetCustomStatUnsafe(TextFile.StrikeBack) * 0.01f;
-            float Damage = Value * avatar.GetCustomStatUnsafe(TextFile.Evasion) * 0.01f;
+            float Value = avatar.GetStatPercent(ModText.StrikeBack);
+            float Damage = Value * avatar.GetStatPercent(TextFile.Evasion);
             float Mult = avatar.GetCustomStatUnsafe(TextFile.PhysicalDamage) * MultByLevel.SafeRandomAccess(CurrentLevelToIdx()) * 0.01f;
             return Damage * Mult * 0.01f;
         }

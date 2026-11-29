@@ -10,13 +10,13 @@ namespace SPMod.ModContent
         public float MoneyMult = 3f;
         protected override void OnEnabledEffect()
         {
-            Item.Entity.cost = EffectConstant.UncommonCost.IntMult(MoneyMult);
+            Item.Entity.cost = UncommonCost.IntMult(MoneyMult);
             base.OnEnabledEffect();
         }
 
         protected override void OnDisabledEffect()
         {
-            Item.Entity.cost = EffectConstant.UncommonCost;
+            Item.Entity.cost = UncommonCost;
             base.OnDisabledEffect();
         }
 

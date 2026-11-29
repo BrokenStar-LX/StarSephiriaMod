@@ -1,4 +1,4 @@
-﻿using SPMod.Tool;
+using SPMod.Tool;
 using System;
 using UnityEngine;
 using static UnityEngine.GraphicsBuffer;
@@ -19,7 +19,7 @@ namespace SPMod.ModContent
             return
             [
                 new("Time", text + "s", GetPositiveColor(virtualLevelOffset)),
-                new("Damage", text2,  EffectConstant.WeaponColor),
+                new("Damage", text2,  WeaponColor),
             ];
         }
         protected override void OnEnabledEffect()
@@ -54,7 +54,7 @@ namespace SPMod.ModContent
         public float GetDamage(UnitAvatar avatar)
         {
             float Damage = avatar.GetCustomStatUnsafe(TextFile.DamageReduction);
-            float Mult = avatar.GetCustomStatUnsafe(TextFile.Thorns) * 0.01f;
+            float Mult = avatar.GetStatPercent(TextFile.Thorns);
             return Damage * Mult * 0.2f;
         }
 

@@ -8,11 +8,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Remove="Localization\en-US.json" />
-    <None Remove="Localization\ko-KR.json" />
-    <None Remove="Localization\zh-CN.json" />
-    <None Remove="Localization\zh-TW.json" />
-    <None Remove="Localization\ja-JP.json" />
+    <!-- 前置模组：星的工具库。只编译引用，不拷贝 DLL（运行时由工坊依赖先加载）。 -->
+    <ProjectReference Include="..\StarToolBox\StarToolBox.csproj" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 原版模组本地化加载方式：metadata 里声明 localization 模块，文件夹随包发布。 -->
+    <None Update="Localization\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Remove="ModContent\ComboEffect_Comet.prefab" />
     <None Remove="ModContent\modassetbundle" />
     <None Remove="Sprites\Weapon\**\*.png" />
@@ -269,11 +274,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Localization\en-US.json" />
-    <EmbeddedResource Include="Localization\ko-KR.json" />
-    <EmbeddedResource Include="Localization\zh-CN.json" />
-    <EmbeddedResource Include="Localization\zh-TW.json" />
-    <EmbeddedResource Include="Localization\ja-JP.json" />
     <EmbeddedResource Include="Sprites\Categories\Fruits_Pomegranate0.png" />
     <EmbeddedResource Include="Sprites\Categories\Fruits_Pomegranate1.png" />
     <EmbeddedResource Include="Sprites\Item_AmplifierComponent.png" />

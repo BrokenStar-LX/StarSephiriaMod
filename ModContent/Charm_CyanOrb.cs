@@ -48,7 +48,7 @@ namespace SPMod.ModContent
             float Damage = CalculateDamage(this);
 
             float Value = 1f;
-            if (Avatar.GetCustomStatUnsafe(TextFile.CyanOrbUP) > 0)
+            if (Avatar.GetCustomStatUnsafe(ModText.CyanOrbUP) > 0)
             {
                 Value /= Avatar.GetMoveSpeedMultiplier();
                 Value /= Damage / GetDamage(Avatar);
@@ -59,7 +59,7 @@ namespace SPMod.ModContent
             foreach (UnitAvatar Target in TargetList)
             {
                 var Dam = DamageInstance.GetDamage(NetworkAvatar, DamageId, Target.transform.position, 4294967295L, Damage, EDamageType.Slice, EDamageFromType.None, Vector2.zero, 0, 0f);
-                Dam.elementalType = EffectConstant.Wind;
+                Dam.elementalType = ModElements.Wind;
                 Dam.flag = DamageId;
                 Target.ApplyDamage(Dam);
                 Target.ApplyDebuff(LoadModContent.WindErosion.Prefab, Avatar);
@@ -76,14 +76,14 @@ namespace SPMod.ModContent
 
         private void PlayFx(Vector3 position)
         {
-            var fx = ModuleComponents.ModFxPool.Spawn("CyanOrb", position, Avatar != null && Avatar.isOwned ? 1 : 0);
+            var fx = ModFxPool.Spawn("CyanOrb", position, Avatar != null && Avatar.isOwned ? 1 : 0);
             fx?.SetScale(Vector3.one * 3f);
             fx?.SetColor(new Color(1f, 1f, 1f, 0.1f));
         }
 
         public float GetDamage(UnitAvatar avatar)
         {
-            float Base = avatar.GetCustomStatUnsafe(TextFile.WindDamage);
+            float Base = avatar.GetCustomStatUnsafe(ModText.WindDamage);
             float Damage = Base * MultByLevel.SafeRandomAccess(CurrentLevelToIdx()) * 0.01f;
             return Damage;
         }

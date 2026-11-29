@@ -1,4 +1,4 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using Mirror;
 using SPMod.ModContent;
 using SPMod.Tool;
@@ -32,12 +32,12 @@ namespace SPMod
 
         public static float FrostRelicAddMult(UnitAvatar avatar, float Mult = 1f)
         {
-            if (avatar.GetCustomStatUnsafe(TextFile.FrostRelicAddMult) <= 0) return 0f;
+            if (avatar.GetCustomStatUnsafe(ModText.FrostRelicAddMult) <= 0) return 0f;
 
             bool flag = avatar.GetCustomStatUnsafe(TextFile.FrostRelicFlame) > 0;
             float Damage = avatar.GetCustomStatUnsafe(flag ? TextFile.FireDamage : TextFile.IceDamage);
-            float Mult2 = avatar.GetCustomStatUnsafe(TextFile.FrostRelicAddMult) * 0.01f;
-            float Mult3 = 1f + avatar.GetCustomStatUnsafe(TextFile.FrostRelicDamage) * 0.01f;
+            float Mult2 = avatar.GetStatPercent(ModText.FrostRelicAddMult);
+            float Mult3 = avatar.GetStatMultiplier(TextFile.FrostRelicDamage);
             return Damage * Mult * Mult2 * Mult3;
         }
 
@@ -131,14 +131,14 @@ namespace SPMod
             static void GetDamage_Prefix(Charm_AirSlash __instance, UnitAvatar avatar, ref float __result)
             {
                 float Mult = 1f;
-                if (__instance.NetworkAvatar.IsWeapon(WeaponIDs.GreatswordOfExorcism))
+                if (__instance.NetworkAvatar.IsModWeapon(WeaponIDs.GreatswordOfExorcism))
                 {
                     bool flag = avatar.GetCustomStatUnsafe(TextFile.FrostRelicFlame) > 0;
                     float Base = 20;
                     float DamageType = avatar.GetCustomStatUnsafe(flag ? TextFile.FireDamage : TextFile.IceDamage);
                     float PercentByLeve = DamageToLevel.SafeRandomAccess(__instance.CurrentLevelToIdx());
                     float Damage = Base + DamageType * PercentByLeve * 0.01f;
-                    Damage *= 1f + avatar.GetCustomStatUnsafe(TextFile.FrostRelicDamage) * 0.01f;
+                    Damage *= avatar.GetStatMultiplier(TextFile.FrostRelicDamage);
                     float ExAttackStack = 1f + avatar.GetCustomStatUnsafe(TextFile.ChargingCharmAmplify);
                     float OrigPercentByLeve = __instance.damagePercentByLevel.SafeRandomAccess(__instance.CurrentLevelToIdx());
                     Mult *= PercentByLeve / OrigPercentByLeve * ExAttackStack;
@@ -152,7 +152,7 @@ namespace SPMod
             [HarmonyPrefix]
             static void AirSlashCoroutine_Prefix(Charm_AirSlash __instance, ref int fireCount, ref float damageMultiplier, ref float mpBonus, ref float mpDamage_MaxMP)
             {
-                if (__instance.NetworkAvatar.IsWeapon(WeaponIDs.GreatswordOfExorcism))
+                if (__instance.NetworkAvatar.IsModWeapon(WeaponIDs.GreatswordOfExorcism))
                 {
                     fireCount = 1;
                 }
@@ -226,11 +226,11 @@ namespace SPMod
                 if (Player == null) return;
                 if (__instance.Item.EntityID == 1008 || __instance.Item.EntityID == 1245 || __instance.Item.EntityID == 1251)
                 {
-                    Player.AddCustomStatUnsafe(TextFile.ScoreCount, 1);
+                    Player.AddCustomStatUnsafe(ModText.ScoreCount, 1);
                 }
                 if (__instance.Item.EntityID == 1108)
                 {
-                    Player.AddCustomStatUnsafe(TextFile.TelescopeCount, 1);
+                    Player.AddCustomStatUnsafe(ModText.TelescopeCount, 1);
                 }
                 if (ModConfig.Instance.ModifyCharm)
                 {
@@ -249,11 +249,11 @@ namespace SPMod
                 if (Player == null) return;
                 if (__instance.Item.EntityID == 1008 || __instance.Item.EntityID == 1245 || __instance.Item.EntityID == 1251)
                 {
-                    __instance.NetworkAvatar.AddCustomStatUnsafe(TextFile.ScoreCount, -1);
+                    __instance.NetworkAvatar.AddCustomStatUnsafe(ModText.ScoreCount, -1);
                 }
                 if (__instance.Item.EntityID == 1108)
                 {
-                    __instance.NetworkAvatar.AddCustomStatUnsafe(TextFile.TelescopeCount, -1);
+                    __instance.NetworkAvatar.AddCustomStatUnsafe(ModText.TelescopeCount, -1);
                 }
                 if (ModConfig.Instance.ModifyCharm)
                 {
@@ -273,7 +273,7 @@ namespace SPMod
                     if (__instance is Charm_Active Active)
                     {
                         UnitAvatar Player = __instance.NetworkAvatar;
-                        if (Player.IsWeaponUseNet(WeaponIDs.TheBarnacle))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.TheBarnacle))
                         {
                             if (TheBarnacleEffect.TryGetValue(__instance.NetworkAvatar, out int Value) && Value > 0)
                             {
@@ -297,7 +297,7 @@ namespace SPMod
                 if (__instance.NetworkAvatar)
                 {
                     UnitAvatar Player = __instance.NetworkAvatar;
-                    if (Tools.CostumeSkinUse(Player.Name, "Turtle_2", false))
+                    if (ModTools.CostumeSkinUse(Player.Name, "Turtle_2", false))
                     {
                         ItemEntity itemEntity = ItemDatabase.FindItemById(__instance.Item.EntityID);
                         int Add = 0;
@@ -318,7 +318,7 @@ namespace SPMod
                         }
                         if (Add > 0) __result += Add;
                     }//乌龟2
-                    if (Tools.CostumeSkinUse(Player.Name, "Bird_3", false))
+                    if (ModTools.CostumeSkinUse(Player.Name, "Bird_3", false))
                     {
                         if (__instance is Charm_Active)
                             __result += Player.GetCustomStatUnsafe(TextFile.DashAttackDamageBonus).IntMult(0.8f);
@@ -337,7 +337,7 @@ namespace SPMod
                 if (charm.NetworkAvatar)
                 {
                     UnitAvatar Player = charm.NetworkAvatar;
-                    if (Player.IsWeaponUseNet(WeaponIDs.TheBarnacle))
+                    if (Player.IsModWeaponUseNet(WeaponIDs.TheBarnacle))
                     {
                         if (charm is Charm_Active)
                         {
@@ -347,7 +347,7 @@ namespace SPMod
                             __result += Player.GetCustomStatUnsafe(TextFile.DamageReduction) * DamageMult * Mult;
                         }
                     }//藤壶
-                    if (Tools.CostumeSkinUse(Player.Name, "Deer_3", false))
+                    if (ModTools.CostumeSkinUse(Player.Name, "Deer_3", false))
                     {
                         if (charm.Item.Position == new ItemPosition(0, 0))
                         {
@@ -372,7 +372,7 @@ namespace SPMod
                 if (__instance == null || rootCharm == null) return;
 
                 UnitAvatar? Player = __instance.NetworkAvatar;
-                if (Player == null || !Tools.CostumeSkinUse(Player.Name, "Turtle_3", false)) return;
+                if (Player == null || !ModTools.CostumeSkinUse(Player.Name, "Turtle_3", false)) return;
                 if (__result <= 0) return;
 
                 int Index = GetNeedleIndex(__instance, rootCharm);
@@ -425,7 +425,7 @@ namespace SPMod
                     if (__instance.NetworkAvatar)
                     {
                         UnitAvatar Player = __instance.NetworkAvatar;
-                        if (Tools.CostumeSkinUse(Player.Name, "Bird_3"))
+                        if (ModTools.CostumeSkinUse(Player.Name, "Bird_3"))
                         {
                             if (__instance.GetCooldownRatio() <= 0f)
                                 Player.CurrentDashModule.RestoreDashCount(1);
@@ -445,10 +445,10 @@ namespace SPMod
                 if (!__instance.isServer) return;
                 if (__instance.IsEffectEnabled)
                 {
-                    int Value = __instance.NetworkAvatar.GetCustomStatUnsafe(TextFile.MagicCooldownReduction);
-                    if (__instance.CooldownRatio > 1f - Value * 0.01f)
+                    float Mult = __instance.NetworkAvatar.MagicCooldownMultiplier();
+                    if (__instance.CooldownRatio > Mult)
                     {
-                        __instance.AddCooldownBonus(Value * 0.01f);
+                        __instance.AddCooldownBonus(1f - Mult);
                     }
                 }
             }
@@ -511,7 +511,7 @@ namespace SPMod
                 }
 
                 UnitAvatar Player = __instance.NetworkAvatar;
-                if (Player.IsWeapon(WeaponIDs.Viduka))
+                if (Player.IsModWeapon(WeaponIDs.Viduka))
                 {
                     __instance.angleSpeed = Speed * 2f;
                 }
@@ -530,7 +530,7 @@ namespace SPMod
             static void GetDamage_Prefix(Charm_FlameGround_Meteor __instance, UnitAvatar avatar, ref float __result)
             {
                 UnitAvatar Player = __instance.NetworkAvatar;
-                if (Player.IsWeapon(WeaponIDs.RedSnakeCrush))
+                if (Player.IsModWeapon(WeaponIDs.RedSnakeCrush))
                 {
                     __result *= 1f + Player.GetCustomStatUnsafe(TextFile.BurnStack) * 0.2f;
                     __result *= Player.GetBurnMultiplier(true);
@@ -579,7 +579,7 @@ namespace SPMod
                     float Damage = avatar.GetCustomStatUnsafe(TextFile.IceDamage) * MultByLevel.SafeRandomAccess(__instance.CurrentLevelToIdx()) * 0.01f;
                     SilenceofEverfrostCharmDamage[avatar] = __instance.RequestCharmDamageBonusOnRoot() * 0.01f;
                     float Mult = 1f;
-                    if (avatar.IsWeapon(WeaponIDs.SilenceofEverfrost))
+                    if (avatar.IsModWeapon(WeaponIDs.SilenceofEverfrost))
                     {
                         Mult += 1f;
                         Mult *= avatar.GetStatMultiplier(TextFile.FreezeDamage, true);
@@ -596,9 +596,9 @@ namespace SPMod
             [HarmonyPostfix]
             static void OnUpdate_Postfix(Charm_CreateBulletOnSweep __instance)
             {
-                if (__instance.NetworkAvatar.IsWeapon(WeaponIDs.Malaspina))
+                if (__instance.NetworkAvatar.IsModWeapon(WeaponIDs.Malaspina))
                 {
-                    float Value = 0.75f / (1f + __instance.NetworkAvatar.GetCustomStatUnsafe(TextFile.AttackSpeed) * 0.01f);
+                    float Value = 0.75f / (__instance.NetworkAvatar.GetStatMultiplier(TextFile.AttackSpeed));
                     if (__instance.cooldownTimer.Ratio < 1f - Value)
                         __instance.cooldownTimer.Ratio = 1f - Value;
                 }
@@ -608,7 +608,7 @@ namespace SPMod
             [HarmonyPostfix]
             static void GetDamage_Prefix(Charm_CreateBulletOnSweep __instance, UnitAvatar avatar, ref float __result)
             {
-                if (__instance.NetworkAvatar.IsWeapon(WeaponIDs.Malaspina))
+                if (__instance.NetworkAvatar.IsModWeapon(WeaponIDs.Malaspina))
                 {
                     __result *= avatar.GetStatMultiplier(TextFile.FreezeDamage, true);
                 }
@@ -623,7 +623,7 @@ namespace SPMod
             static void OnUpdate_Postfix(Charm_FlamePlantRoot __instance)
             {
                 UnitAvatar? Player = __instance.Avatar;
-                if (Player == null || !Player.IsWeapon(WeaponIDs.HeatedBlade)) return;
+                if (Player == null || !Player.IsModWeapon(WeaponIDs.HeatedBlade)) return;
 
                 List<HeatedBladeAttackData> Attacks = StarSephiriaPatches.ModHeatedBladeAttack;
                 if (Attacks.Count == 0) return;
@@ -705,7 +705,7 @@ namespace SPMod
             [HarmonyPostfix]
             static void GetDamage_Prefix(Charm_MiniBallista __instance, UnitAvatar avatar, ref float __result)
             {
-                if (avatar.IsWeapon(WeaponIDs.BallistaSword))
+                if (avatar.IsModWeapon(WeaponIDs.BallistaSword))
                 {
                     float Mult = 50f;
                     Mult += __instance.RequestCharmDamageBonusOnRoot() / 4f;
@@ -727,7 +727,7 @@ namespace SPMod
             static bool OnAIUpdate_FoundEnemy_Prefix(UnitAI_MiniBallista __instance)
             {
                 UnitAvatar Player = __instance.Avatar.NetworkLeader;
-                if (Player == null || !Player.IsWeapon(WeaponIDs.BallistaSword)) return true;
+                if (Player == null || !Player.IsModWeapon(WeaponIDs.BallistaSword)) return true;
 
                 if (miniBalistaField == null || raycastTimerField == null || noObstaclesField == null || attackIntervalTimerField == null)
                 {
@@ -781,7 +781,7 @@ namespace SPMod
             static bool Attack_Prefix(Unit_MiniBallista __instance)
             {
                 UnitAvatar Player = __instance.NetworkLeader;
-                if (Player == null || !Player.IsWeapon(WeaponIDs.BallistaSword)) return true;
+                if (Player == null || !Player.IsModWeapon(WeaponIDs.BallistaSword)) return true;
 
                 Vector3 Y = new(0f, __instance.TopdownActor.YPos);
                 Vector3 Vec = HorayUtility.GetVector3FromAngle(__instance.bulletFirePoint.eulerAngles.z) * 5f;
@@ -802,7 +802,7 @@ namespace SPMod
             {
                 if (__instance.Leader is PlayerAvatar Player)
                 {
-                    if (Player.IsWeapon(WeaponIDs.KalimsForm))
+                    if (Player.IsModWeapon(WeaponIDs.KalimsForm))
                     {
                         if (__instance.GetCustomStatUnsafe("GRENADIERBUFF") <= 0)
                         {
@@ -842,12 +842,12 @@ namespace SPMod
             {
                 if (__instance.NetworkAvatar.mp >= 1 && __instance.Item.EntityID == 1015)
                 {
-                    int Value = __instance.NetworkAvatar.GetCustomStatUnsafe(TextFile.EcologicalSphereEffect);
+                    int Value = __instance.NetworkAvatar.GetCustomStatUnsafe(ModText.EcologicalSphereEffect);
                     if (Value > 0)
                     {
                         __instance.NetworkAvatar.UseMp(1);
                         __result += Value - Tools.BaseStatToMax(avatar) * 0.5f;
-                        __result *= 1f + __instance.NetworkAvatar.GetCustomStatUnsafe(TextFile.MPSkillDamage) * 0.01f;
+                        __result *= __instance.NetworkAvatar.GetStatMultiplier(TextFile.MPSkillDamage);
                     }
                 }
             }
@@ -904,7 +904,7 @@ namespace SPMod
                 if (!(bool)addedField.GetValue(__instance))
                 {
                     int Value = __instance.addByLevel.SafeRandomAccess(__instance.CurrentLevelToIdx()) * Mathf.FloorToInt(defense / 10f);
-                    __instance.NetworkAvatar.AddCustomStatUnsafe(TextFile.WindDamage, Value);
+                    __instance.NetworkAvatar.AddCustomStatUnsafe(ModText.WindDamage, Value);
                 }
             }
 
@@ -916,7 +916,7 @@ namespace SPMod
                 if ((bool)addedField.GetValue(__instance))
                 {
                     int Value = (int)addedValueField.GetValue(__instance);
-                    __instance.NetworkAvatar.AddCustomStatUnsafe(TextFile.WindDamage, -Value);
+                    __instance.NetworkAvatar.AddCustomStatUnsafe(ModText.WindDamage, -Value);
                 }
             }
         }
@@ -935,7 +935,7 @@ namespace SPMod
                 if ((int)appliedField.GetValue(__instance) == 0 && applyCount > 0)
                 {
                     int Value = __instance.apPerQuickSlotCharmByLevel.SafeRandomAccess(__instance.LevelToIdx(level)) * applyCount;
-                    __instance.NetworkAvatar.AddCustomStatUnsafe(TextFile.WindDamage, Value);
+                    __instance.NetworkAvatar.AddCustomStatUnsafe(ModText.WindDamage, Value);
                 }
             }
 
@@ -949,7 +949,7 @@ namespace SPMod
                 {
                     int Level = (int)appliedLevelField.GetValue(__instance);
                     int Value = __instance.apPerQuickSlotCharmByLevel.SafeRandomAccess(Level) * Applied;
-                    __instance.NetworkAvatar.AddCustomStatUnsafe(TextFile.WindDamage, -Value);
+                    __instance.NetworkAvatar.AddCustomStatUnsafe(ModText.WindDamage, -Value);
                 }
             }
         }
@@ -1004,7 +1004,7 @@ namespace SPMod
                 GameObject BaseBullet = Charm.bulletPrefabs[(int)EDamageElementalType.Fire];
                 if (BaseBullet == null) return;
 
-                WindBullet = new ModuleComponents.ModBullet("ElementalBomb_Wind", BaseBullet)
+                WindBullet = new ModBullet("ElementalBomb_Wind", BaseBullet)
                     .SetSpriteSet("Bullet", WindBodySprites)
                     .SetDestroyFxSprites("EffectFx", WindExplosionSprites)
                     .SetBullet(B =>
@@ -1012,7 +1012,7 @@ namespace SPMod
                         if (B.DestroyModule is BulletDestroyModule_Explode Explode)
                         {
                             Explode.inheritElementalType = true;
-                            Explode.elementalType = EffectConstant.Wind;
+                            Explode.elementalType = ModElements.Wind;
                         }
                     })
                     .EndCreate();
@@ -1042,7 +1042,7 @@ namespace SPMod
                 int Fire = Avatar.GetCustomStat(ECustomStat.FireDamage);
                 int Ice = Avatar.GetCustomStat(ECustomStat.IceDamage);
                 int Lightning = Avatar.GetCustomStat(ECustomStat.LightningDamage);
-                int Wind = Avatar.GetCustomStatUnsafe(TextFile.WindDamage);
+                int Wind = Avatar.GetCustomStatUnsafe(ModText.WindDamage);
                 Tools.GetHighestDamageElemental(Avatar, out _, out int Max);
                 if (Wind <= 0 || Wind < Max) return true;
                 if (!(bool)chanceField.GetValue(__instance)) return false;
@@ -1055,7 +1055,7 @@ namespace SPMod
                 if (Fire == Max) Pool.Add(new BulletData(__instance.bulletPrefabs[1], EDamageElementalType.Fire));
                 if (Ice == Max) Pool.Add(new BulletData(__instance.bulletPrefabs[2], EDamageElementalType.Ice));
                 if (Lightning == Max) Pool.Add(new BulletData(__instance.bulletPrefabs[3], EDamageElementalType.Lightning));
-                if (Wind >= Max) Pool.Add(new BulletData(WindBullet, EffectConstant.Wind));
+                if (Wind >= Max) Pool.Add(new BulletData(WindBullet, ModElements.Wind));
                 if (Pool.Count == 0) return true;
 
                 int Count = __instance.countByLevel.SafeRandomAccess(__instance.CurrentLevelToIdx());
@@ -1126,9 +1126,9 @@ namespace SPMod
 
                 UnitAvatar? Player = Charm.NetworkAvatar;
                 if (Player == null) return;
-                if (!Player.IsWeapon(WeaponIDs.FierceHumming)) return;
+                if (!Player.IsModWeapon(WeaponIDs.FierceHumming)) return;
 
-                float Value = Player.GetCustomStatUnsafe(TextFile.Evasion) * 0.01f;
+                float Value = Player.GetStatPercent(TextFile.Evasion);
                 float Cooldown = 0.5f / (1f + Value * 0.01f);
                 if (NextTriggerTime.TryGetValue(Charm, out float Next) && Time.time < Next) return;
                 NextTriggerTime[Charm] = Time.time + Cooldown;
@@ -1143,8 +1143,8 @@ namespace SPMod
                 float Mult = 0.45f + Damage.damage / Player.GetCustomStatUnsafe(TextFile.PhysicalDamage) * 0.3f;
                 float Dam = Charm_Basic.CalculateDamage(Charm) * Mult;
                 if (Charm.fireData[Index] is NewWeaponFireData_MeleeAttack)
-                    Dam /= 1f + Player.GetCustomStatUnsafe(TextFile.MeleeDamage) * 0.01f;
-                Dam /= 1f + Player.GetCustomStatUnsafe(TextFile.DirectWeaponDamage) * 0.01f;
+                    Dam /= Player.MeleeDamageMultiplier();
+                Dam /= Player.DirectWeaponDamageMultiplier();
                 Charm.fireData[Index].CreateAttack(EDamageFromType.None, Dam, Charm.damageId, true, Player, Pos, Pos + Vector2.up * 0.1f, 0f, null, null, 1f, null, false, 0f, 1f, 0, null);
             }
 

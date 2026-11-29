@@ -8,13 +8,13 @@ namespace SPMod.ModContent
         protected override void OnEnabledEffect()
         {
             base.OnEnabledEffect();
-            NetworkAvatar.AddCustomStatUnsafe(TextFile.InvincinleSpiceialAttack, 1);
+            NetworkAvatar.AddCustomStatUnsafe(ModText.InvincinleSpiceialAttack, 1);
         }
 
         protected override void OnDisabledEffect()
         {
             base.OnDisabledEffect();
-            NetworkAvatar.AddCustomStatUnsafe(TextFile.InvincinleSpiceialAttack, -1);
+            NetworkAvatar.AddCustomStatUnsafe(ModText.InvincinleSpiceialAttack, -1);
         }
 
         public override bool Weaved()

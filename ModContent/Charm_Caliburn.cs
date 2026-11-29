@@ -16,7 +16,7 @@ namespace SPMod.ModContent
             return
             [
                 new("Damage", DamageByLevel.SafeRandomAccess(LevelToIdx(level)).ToString(),  GetPositiveColor(virtualLevelOffset)),
-                new("Max", NeedMana.ToString(),  EffectConstant.MagicColor),
+                new("Max", NeedMana.ToString(),  MagicColor),
             ];
         }
         protected override void OnEnabledEffect()
@@ -46,7 +46,7 @@ namespace SPMod.ModContent
                     return;
                 }
                 int id = -1;
-                if (LoadModContent.GetModItem.TryGetValue("Excalibur", out ItemEntity ModItem))
+                if (LoadModContent.Excalibur.Item is ItemEntity ModItem)
                 {
                     id = ModItem.id;
                     if (NetworkAvatar.Inventory.HasItem(ModItem, out _, out _, out _)) return;

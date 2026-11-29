@@ -13,7 +13,7 @@ namespace SPMod.ModContent
                 Damage = Mathf.Max(0, CalculateDamage(this));
             return
             [
-                new("Damage", Damage.ToString("#0"),  EffectConstant.WeaponColor),
+                new("Damage", Damage.ToString("#0"),  WeaponColor),
             ];
         }
         protected override void OnEnabledEffect()

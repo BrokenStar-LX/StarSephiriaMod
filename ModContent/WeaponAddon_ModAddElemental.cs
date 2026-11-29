@@ -1,4 +1,4 @@
-﻿using Mirror;
+using Mirror;
 using SPMod.Tool;
 using System.Collections.Generic;
 using UnityEngine;
@@ -61,8 +61,8 @@ namespace SPMod.ModContent
             int Mult = DamageMult + AddMult;
             float Damage = BaseValue * Mult * 0.01f;
             if (projectile) Damage *= projectile.swingMultiplier;
-            Damage *= 1f + unitAvatar.GetCustomStatUnsafe(TextFile.WeaponDamageBonus) * 0.01f;
-            Damage *= 1f + unitAvatar.GetCustomStatUnsafe(TextFile.FinalWeaponDamage) * 0.01f;
+            Damage *= unitAvatar.GetStatMultiplier(TextFile.WeaponDamageBonus);
+            Damage *= unitAvatar.GetStatMultiplier(TextFile.FinalWeaponDamage);
             switch (UseType)
             {
                 case AttackType.BasicAttack:

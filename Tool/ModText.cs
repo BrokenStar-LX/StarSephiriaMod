@@ -7,255 +7,97 @@ using static SPMod.Tool.ModuleComponents;
 
 namespace SPMod.Tool
 {
-    public static class TextFile
+    /// <summary>
+    /// SPMod 自己的属性/文本常量。原版玩家属性已迁到 <see cref="StarToolBox.TextFile"/>；
+    /// 这里保留模组自定义属性（STAT_ 前缀、风属性、风之刃等）以及服装/武器 tooltip 文本。
+    /// </summary>
+    public static class ModText
     {
-        #region 属性文本
-        public const string PhysicalDamage = "PHYSICALDAMAGE";                                              // 物理伤害
-        public const string FireDamage = "FIREDAMAGE";                                                      // 火焰伤害
-        public const string IceDamage = "ICEDAMAGE";                                                        // 冰霜伤害
-        public const string LightningDamage = "LIGHTNINGDAMAGE";                                            // 闪电伤害
-        public const string TrueDamage = "TRUEDAMAGE";                                                      // 无视防御伤害
-        public const string AllDamageBonus = "ALLDAMAGEBONUS";                                              // 所有伤害加成
-        public const string HpSteal = "HPSTEAL";                                                            // 生命偷取
-        public const string HpRegen = "HPREGEN";                                                            // 生命恢复
-        public const string GiveUpRewardDice = "GIVEUPREWARDDICE";                                          // 放弃奖励骰子
-        public const string BossRewardDice = "BOSSREWARDDICE";                                              // Boss奖励骰子
-        public const string FreeItemReroll = "FREEITEMREROLL";                                              // 抽卡免费刷新
-        public const string ExtraItemChoices = "EXTRAITEMCHOICES";                                          // 额外物品选择
-        public const string ExtraMiracleChoices = "EXTRAMIRACLECHOICES";                                    // 额外奇迹选择
-        public const string ExtraWeaponChoices = "EXTRAWEAPONCHOICES";                                      // 额外武器选择
-        public const string Luck = "LUCK";                                                                  // 幸运值
-        public const string FruitCount = "FRUITCOUNT";                                                      // 水果串数量上限
-        public const string EliteDamage = "ELITEDAMAGE";                                                    // 对Boss伤害加成
-        public const string SapphireBonus = "SAPPHIREBONUS";                                                // 蓝宝石掉落增加
-        public const string FinalWeaponDamage = "FINALWEAPONDAMAGE";                                        // 武器伤害
-        public const string SpecialAttackDamageBonus = "SPECIALATTACKDAMAGEBONUS";                          // 特殊攻击伤害
-        public const string BasicAttackDamageBonus = "BASICATTACKDAMAGEBONUS";                              // 普通攻击伤害
-        public const string LastBasicAttackDamage = "LASTBASICATTACKDAMAGE";                                // 最后一击造成的伤害
-        public const string CrossbowAmmo = "CROSSBOWAMMO";                                                  // 十字弩弹匣容量
-        public const string CrossbowAdditionalMagazine = "CROSSBOWADDITIONALMAGAZINE";                      // 十字弩额外弹夹
-        public const string SpecialAttackCostReduction = "SPECIALATTACKCOSTREDUCTION";                      // 特殊攻击消耗减少
-        public const string CrossbowReloadSpeed = "CROSSBOWRELOADSPEED";                                    // 十字弩装填速度
-        public const string SpecialAttackRange = "SPECIALATTACKRANGE";                                      // 特殊攻击范围
-        public const string SpecialAttackSpeed = "SPECIALATTACKSPEED";                                      // 特殊攻击速度
-        public const string SpecialAttackChargeSpeed = "SPECIALATTACKCHARGESPEED";                          // 旋风斩蓄力速度
-        public const string WeaponDamageBonusByDashCount = "WEAPONDAMAGEBONUSBYDASHCOUNT";                  // 冲刺次数转化为武器造成的伤害
-        public const string AttackSpeed = "ATTACKSPEED";                                                    // 攻击速度
-        public const string WeaponRange = "WEAPONRANGE";                                                    // 武器范围
-        public const string DashAttackDamageBonus = "DASHATTACKDAMAGEBONUS";                                // 冲刺攻击伤害
-        public const string DaggerTranceBonus = "DAGGERTRANCEBONUS";                                        // 专注获取次数
-        public const string DashCount = "DASHCOUNT";                                                        // 冲刺次数
-        public const string DashRecovery = "DASHRECOVERY";                                                  // 冲刺恢复速度
-        public const string DashInvincibleTimeBonus = "DASHINVINCIBLETIMEBONUS";                            // 冲刺无敌时间
-        public const string DashSpeedBonusPercent = "DASHSPEEDBONUSPERCENT";                                // 冲刺速度加成
-        public const string InfinityMP = "INFINITYMP";                                                      // 无限魔力
-        public const string FinalMP = "FINALMP";                                                            // 最大魔法加成
-        public const string MPRegen = "MPREGEN";                                                            // MP回复速度
-        public const string MPSteal = "MPSTEAL";                                                            // 吸取MP
-        public const string MPSkillDamage = "MPSKILLDAMAGE";                                                // 消耗MP伤害
-        public const string MPRegenMultiple = "MPREGENMULTIPLE";                                            // MP恢复效率
-        public const string MagicDamageBonus = "MAGICDAMAGEBONUS";                                          // 魔法书伤害
-        public const string MagicCritical = "MAGICCRITICAL";                                                // 魔法暴击率
-        public const string MagicCriticalDamageBonus = "MAGICCRITICALDAMAGEBONUS";                          // 魔法暴击伤害
-        public const string CooldownRecoverySpeed = "COOLDOWNRECOVERYSPEED";                                // 魔法书回复速度
-        public const string Evasion = "EVASION";                                                            // 闪避率
-        public const string EvasionRateReduction = "EVASIONRATEREDUCTION";                                  // 闪避率倍率
-        public const string DefenseToAttack = "DEFENSETOATTACK";                                            // 防御转伤害
-        public const string DamageReduction = "DAMAGEREDUCTION";                                            // 防御力
-        public const string Thorns = "THORNS";                                                              // 荆棘
-        public const string Toughness = "TOUGHNESS";                                                        // 韧性
-        public const string FlameSwordAdditionalAttack = "FLAMESWORDADDITIONALATTACK";                      // 太阳剑额外触发次数
-        public const string FlameSwordAdditionalAttackFromWeapon = "FLAMESWORDADDITIONALATTACKFROMWEAPON";  // 太阳剑额外触发次数-武器
-        public const string FlameSwordAdditionalAttackFromMagic = "FLAMESWORDADDITIONALATTACKFROMMAGIC";    // 太阳剑额外触发次数-魔法
-        public const string FlameSwordCritical = "FLAMESWORDCRITICAL";                                      // 太阳剑暴击率
-        public const string FlameSwordIgnoreDefense = "FLAMESWORDIGNOREDEFENSE";                            // 太阳剑无视防御
-        public const string FlameSwordLuck = "FLAMESWORDLUCK";                                              // 太阳剑概率增强
-        public const string FlameSwordFastFall = "FLAMESWORDFASTFALL";                                      // 太阳剑下落速度
-        public const string FlameSwordMax = "FLAMESWORDMAX";                                                // 太阳剑最大数量
-        public const string FlameSwordCriticalDamageRate = "FLAMESWORDCRITICALDAMAGERATE";                  // 太阳剑暴击伤害
-        public const string FlameSwordDamage = "FLAMESWORDDAMAGE";                                          // 太阳剑伤害
-        public const string FlameSwordPickBonus = "FLAMESWORDPICKBONUS";                                    // 太阳剑额外获得
-        public const string Critical = "CRITICAL";                                                          // 暴击率
-        public const string CriticalDamageBonus = "CRITICALDAMAGEBONUS";                                    // 暴击伤害
-        public const string WeaponCritical = "WEAPONCRITICAL";                                              // 武器暴击率
-        public const string WeaponCriticalDamage = "WEAPONCRITICALDAMAGE";                                  // 武器暴击伤害
-        public const string IgnoreSuperArmor = "IGNORESUPERARMOR";                                          // 超级护甲穿透
-        public const string DarkCloudSpeed = "DARKCLOUDSPEED";                                              // 乌云消耗速度
-        public const string DarkCloudRestoreDuringBattle = "DARKCLOUDRESTOREDURINGBATTLE";                  // 战斗中乌云恢复速度
-        public const string DarkCloudDamage = "DARKCLOUDDAMAGE";                                            // 乌云伤害
-        public const string DarkCloudKeep = "DARKCLOUDKEEP";                                                // 乌云消耗概率
-        public const string DarkCloudMultishot = "DARKCLOUDMULTISHOT";                                      // 乌云多重射击
-        public const string DarkCloudAtkSpeedBonus = "DARKCLOUDATKSPEEDBONUS";                              // 乌云攻击速度加成
-        public const string DarkCloudLuck = "DARKCLOUDLUCK";                                                // 乌云概率强化
-        public const string FollowerDamage = "FOLLOWERDAMAGE";                                              // 同伴伤害
-        public const string FollowerAttackSpeed = "FOLLOWERATTACKSPEED";                                    // 同伴攻击速度
-        public const string FollowerRevive = "FOLLOWERREVIVE";                                              // 同伴复活速度
-        public const string FollowerDefense = "FOLLOWERDEFENSE";                                            // 同伴防御
-        public const string FollowerCriticalContribute = "FOLLOWERCRITICALCONTRIBUTE";                      // 同伴暴击效率
-        public const string BurnSpeed = "BURNSPEED";                                                        // 燃烧速度
-        public const string BurnDamage = "BURNDAMAGE";                                                      // 燃烧伤害
-        public const string BurnAdd = "BURNADD";                                                            // 燃烧施加次数
-        public const string BurnStack = "BURNSTACK";                                                        // 燃烧叠加层数
-        public const string PlanetAttackSpeed = "PLANETATTACKSPEED";                                        // 行星攻击速度
-        public const string PlanetDamage = "PLANETDAMAGE";                                                  // 行星伤害
-        public const string ChargingCharmBonus = "CHARGINGCHARMBONUS";                                      // 冰霜武具充能速度
-        public const string AirSlashHaste = "AIRSLASHHASTE";                                                // 祈祷剑鞘充能速度
-        public const string VoluspaHaste = "VOLUSPAHASTE";                                                  // 沃尔斯帕充能速度
-        public const string FrostRelicDamage = "FROSTRELICDAMAGE";                                          // 冰霜武具伤害
-        public const string ChargingCharmAmplify = "CHARGINGCHARMAMPLIFY";                                  // 冰霜武具触发次数
-        public const string FrostRelicMPDamage = "FROSTRELICMPDAMAGE";                                      // 冰霜武具MP伤害加成
-        public const string ElectricLuck = "ELECTRICLUCK";                                                  // 触电施加时额外触电概率
-        public const string ElectricQuickness = "ELECTRICQUICKNESS";                                        // 触电触发速度
-        public const string ElectricStack = "ELECTRICSTACK";                                                // 触电叠加层数
-        public const string ElectricDamage = "ELECTRICDAMAGE";                                              // 触电伤害
-        public const string HPPotionBonus = "HPPOTIONBONUS";                                                // 生命药水加成
-        public const string FreezeThreshold = "FREEZETHRESHOLD";                                            // 冰冻所需次数减少
-        public const string FreezeDamage = "FREEZEDAMAGE";                                                  // 冰冻伤害
-        public const string MoneyDrop = "MONEYDROP";                                                        // 叶子掉落
-        public const string EXPDrop = "EXPDROP";                                                            // 经验掉落
-        public const string Negotiation = "NEGOTIATION";                                                    // 谈判力
-        public const string DebuffDamage = "DEBUFFDAMAGE";                                                  // 减益伤害
-        public const string BuffDuration = "BUFFDURATION";                                                  // 增益持续时间
-        public const string DebuffDuration = "DEBUFFDURATION";                                              // 减益持续时间
-        public const string ModAddCustomerIntensity = "MODADDCUSTOMERINTENSITY";                            // 模组自定义属性增加
-        public const string Tablet = "TABLET";                                                              // 启用石板
-        public const string Replenishment = "REPLENISHMENT";                                                // 启用补给
-        public const string HardModeUnlock = "HARDMODEUNLOCK";                                              // 困难模式解锁
-        public const string MinDarkCloud = "MINDARKCLOUD";                                                  // 迷你黑暗乌云
-        public const string CountMinibossKill = "COUNTMINIBOSSKILL";                                        // 红茶袋计数
-        public const string ComboBonusDamage = "COMBOBONUSDAMAGE";                                          // 启用机智20增伤
-        public const string IgnoreDefense = "IGNOREDEFENSE";                                                // 无视防御
-        public const string GuardResist = "GUARDRESIST";                                                    // 防御消耗减少
-        public const string DashAttackIceHammer = "DASHATTACKICEHAMMER";                                    // 启用冰锤效果
-        public const string EnhancedMiniballista = "ENHANCEDMINIBALLISTA";                                  // 启用弩炮剑效果
-        public const string DarkCloudSweep = "DARKCLOUDSWEEP";                                              // 启用超导体效果
-        public const string RedSnakeEyeAtkCooldownBonus = "REDSNAKEEYEATKCOOLDOWNBONUS";                    // 普攻减少红蛇之眼冷却
-        public const string RedSnakeEyeDamageBonus = "REDSNAKEEYEDAMAGEBONUS";                              // 红蛇之眼造成的伤害
-        public const string WoundDamage = "WOUNDDAMAGE";                                                    // 伤口恶化伤害
-        public const string WoundStack = "WOUNDSTACK";                                                      // 伤口恶化堆叠
-        public const string WoundExplosion = "WOUNDEXPLOSION";                                              // 启用裁判官效果
-        public const string EvasionFury = "EVASIONFURY";                                                    // 启用碧玉残影效果
-        public const string EvasionFuryNext = "EVASIONFURY_NEXT";                                           // 启用无尽沉浸效果
-        public const string CrossbowMG = "CROSSBOWMG";                                                      // 启用加速核心效果
-        public const string MoveSpeedToAttackSpeed = "MOVESPEEDTOATTACKSPEED";                              // 启用双子效果
-        public const string AddAmmoWhenCritical = "ADDAMMOWHENCRITICAL";                                    // 启用火药合成效果
-        public const string LightningCrossbow = "LIGHTNINGCROSSBOW";                                        // 弩发射闪电箭概率
-        public const string LightningCrossbowCloud = "LIGHTNINGCROSSBOW_CLOUD";                             // 闪电箭命中恢复乌云
-        public const string LightningCrossbowElectric = "LIGHTNINGCROSSBOWELECTRIC";                        // 闪电箭命中施加触电
-        public const string PoisonStack = "POISONSTACK";                                                    // 中毒叠加
-        public const string JellyfishDoubleAttack = "JELLYFISHDOUBLEATTACK";                                // 水母双重攻击
-        public const string JellyfishBasicDamage = "JELLYFISHBASICDAMAGE";                                  // 水母伤害增加
-        public const string SpeedSheath = "SPEEDSHEATH";                                                    // 太刀特攻受攻速加成
-        public const string FastSheath = "FASTSHEATH";                                                      // 启用村正效果
-        public const string RangeSheath = "RANGESHEATH";                                                    // 启用怪刀伤害
-        public const string EvasionSheath = "EVASIONSHEATH";                                                // 太刀特攻受闪避加成
-        public const string KatanaDashStack = "KATANADASHSTACK";                                            // 启用海蒂效果
-        public const string KatanaGhostCounter = "KATANAGHOSTCOUNTER";                                      // 启用图书馆效果
-        public const string EchoOfTheGlacierUpgrade = "ECHOOFTHEGLACIERUPGRADE";                            // 冰川的回声伤害倍率
-        public const string EchoOfTheGlacierParry = "ECHOOFTHEGLACIERPARRY";                                // 启用永霜的沉默效果
-        public const string DeflectingIce = "DEFLECTINGICE";                                                // 启用冰上滑行
-        public const string KatanaElectricCharge = "KATANAELECTRICCHARGE";                                  // 启用电光一闪效果
-        public const string FixedAttackSpeed = "FIXEDATTACKSPEED";                                          // 最终攻击速度
-        public const string DashEvasion = "DASHEVASION";                                                    // 冲刺无敌判定为闪避
-        public const string AbsoluteEvasion = "ABSOLUTEEVASION";                                            // 必定闪避值
-        public const string BlueBurnChange = "BLUEBURNCHANGE";                                              // 启用封印的特加斯效果
-        public const string DarkCloudIce = "DARKCLOUDICE";                                                  // 启用雷霜蝶效果
-        public const string FlameSwordReturn = "FLAMESWORDRETURN";                                          // 启用陨铁耳环效果
-        public const string FlameSwordCallbackFrost = "FLAMESWORDCALLBACKFROST";                            // 启用永恒蚀效果：冰霜武具触发太阳剑
-        public const string FlameSwordFrost = "FLAMESWORDFROST";                                            // 启用永恒蚀效果：太阳剑转为冰属性
-        public const string FrostRelicFlame = "FROSTRELICFLAME";                                            // 启用永恒蚀效果：冰霜武具转为火属性
-        public const string MagicQuickCast = "MAGICQUICKCAST";                                              // 启用冥想书效果
-        public const string RayetStarFragment = "RAYETSTARFRAGMENT";                                        // 启用雷伊星碎片效果
-        public const string BoltMagicHoming = "BOLTMAGICHOMING";                                            // 启用鼠法师的吊坠效果
-        public const string Execution = "EXECUTION";                                                        // 启用贝鲁特之镰效果
-        public const string AdditionalElementalDamageBonus = "ADDITIONALELEMENTALDAMAGEBONUS";              // 武器附加伤害增加
-        public const string SuperPlanet = "SUPERPLANET";                                                    // 启用乐谱银河效果
-        public const string IceCrossbowBuff = "ICECROSSBOWBUFF";                                            // 启用霜之帷幕效果
-        public const string PoisonDebuffDamageBonus = "POISONDEBUFFDAMAGEBONUS";                            // 毒减益伤害
-        public const string FixedDash = "FIXEDDASH";                                                        // 最终冲刺次数
-        public const string StaffRollingProtection = "STAFFROLLINGPROTECTION";                              // 使用棍获得防御力%护盾
-        public const string BlockCastMagic = "BLOCKCASTMAGIC";                                              // 禁止主动释放魔法
-        public const string StaffExtend = "STAFFEXTEND";                                                    // 棍长度延伸
-        public const string DefenseKatana = "DEFENSEKATANA";                                                // 破甲刃防御力增加普攻伤害
-        public const string StaffAllGuard = "STAFFALLGUARD";                                                // 棍全方向防御
-        public const string SpearDashAttackBonusByLastDash = "SPEARDASHATTACKBONUSBYLASTDASH";              // 消耗冲刺获得枪冲刺伤害增加
-        public const string IceSpearWithWeaponAttack = "ICESPEARWITHWEAPONATTACK";                          // 武器攻击触发沃尔斯帕
-        public const string EnhancedChakram = "ENHANCEDCHAKRAM";                                            // 查克拉姆造成的伤害
-        public const string AtkSpChakram = "ATKSPDCHAKRAM";                                                 // 查克拉姆受攻速影响
-        public const string HomingChakram = "HOMINGCHAKRAM";                                                // 鼠标控制查克拉姆位置
-        public const string HealingPenalty = "HEALINGPENALTY";                                              // 治疗效果衰减
-        public const string PartyBuff = "PARTYBUFF";                                                        // 翼耳兔共享增益效果
-        public const string RevivePlayerHaste = "REVIVEPLAYERHASTE";                                        // 复活队友的速度
-        public const string BurnEvo = "BURNEVO";                                                            // 强化灼烧效果 10余烬
-        public const string FuryInvincibilitTime = "FURYINVINCIBLETIME";                                    // 狂怒无敌时间
-        public const string IceBuffDecreaseAttackSpeed = "ICEBUFF_DECREASEATTACKSPEED";                     // 扩展装置减少攻击速度
-        public const string PlasmaActive = "PLASMAACTIVE";                                                  // 启用等离子效果
-        public const string PlasmaDamage = "PLASMADAMAGE";                                                  // 等离子伤害
-        public const string IceHammerScythe = "ICEHAMMERSCYTHE";                                            // 冰锤变成冰镰刀
-        public const string WeaponCriticalDamageAmplify = "WEAPONCRITICALDAMAGEAMPLIFY";                    // 武器暴击伤害放大
-        public const string DashCountDamage = "DASHCOUNTDAMAGE";                                            // 冲刺计数伤害
-        public const string HardModeHealingPenalty = "HARDMODEHEALINGPENALTY";                              // 困难模式治疗衰减
-        public const string ReceivedDamageIncrease = "RECEIVEDDAMAGEINCREASE";                              // 通用易伤
-        public const string ReceivedDamageReduction = "RECEIVEDDAMAGEREDUCTION";                            // 通用免伤
-        public const string WeaponDamageBonus = "WEAPONDAMAGEBONUS";                                        // 武器倍率增加
-        public const string CharmDamageBonus = "CHARMDAMAGEBONUS";                                          // 神器伤害
-        public const string PhysicalDefense = "PHYSICALDEFENSE";                                            // 物理抗性
-        public const string FireDefense = "FIREDEFENSE";                                                    // 火焰抗性
-        public const string IceDefense = "ICEDEFENSE";                                                      // 冰抗性
-        public const string LighningDefense = "LIGHTNINGDEFENSE";                                           // 闪电抗性
-        public const string RiPostElaser = "RIPOSTELASER";                                                  // 强化还击剑碎片
-        public const string IcicleVineOrbit = "ICICLEVINEORBIT";                                            // 霜针花园效果
-        public const string ElectricEarringDamage = "ELECTRICEARRINGDAMAGE";                                // 桑德耳环伤害
-        public const string ElectricEarringCount = "ELECTRICEARRINGCOUNT";                                  // 桑德耳环攻击次数
-        public const string ElectricEarringSweep = "ELECTRICEARRINGSWEEP";                                  // 耀目的寂静效果
-
-        public const string CurrentRosion = "STAT_CURRENTROSION";                                           // 模组属性：侵蚀层数
-        public const string DirectWeaponDamage = "STAT_DIRECTWEAPONDAMAGE";                                 // 模组属性：武器造成的直接伤害
-        public const string MeleeDamage = "STAT_MELEEDAMAGE";                                               // 模组属性：近战伤害
-        public const string CoinToDamage = "STAT_COINTODAMAGE";                                             // 模组属性：每获得x叶子增加1%所有伤害放大
-        public const string ReturnCoin = "STAT_RETURNCOIN";                                                 // 模组属性：消耗叶子时返还
-        public const string CoinToExp = "STAT_COINTOEXP";                                                   // 模组属性：获得叶子时获得经验
-        public const string ScoreCount = "STAT_SCORECOUNT";                                                 // 模组属性：乐谱数量
-        public const string MaxDimensionPocket = "STAT_MAXDIMENSIONPOCKET";                                 // 模组属性：许愿池额外容量计算
-        public const string BrInventorySlot = "STAT_BRINVENTORYSLOT";                                       // 模组属性：背包额外槽位
-        public const string MagicCooldownReduction = "STAT_MAGICCOOLDOWNREDUCTION";                         // 模组属性：魔法书冷却减少
-        public const string DefenseToAllDamage = "STAT_DEFENSETOALLDAMAGE";                                 // 模组属性：防御力转所有伤害
-        public const string MPRegenToDamage = "STAT_MPREGENTODAMAGE";                                       // 模组属性：每获得xMP再生增加1%消耗MP伤害
-        public const string FrostRelicAddMult = "STAT_FROSTRELICADDMULT";                                   // 模组属性：冰霜武具额外倍率
-        public const string AllPlayerDefense = "STAT_ALLPLAYERDEFENSE";                                     // 模组属性：全体玩家防御
-        public const string AllPlayerAllDamage = "STAT_ALLPLAYERALLDAMAGE";                                 // 模组属性：全体玩家所有伤害
-        public const string AllPlayerElementalDamage = "STAT_ALLPLAYERELEMENTALDAMAGE";                     // 模组属性：全体玩家元素伤害
-        public const string AllPlayerCrit = "STAT_ALLPLAYERCRIT";                                           // 模组属性：全体玩家暴击几率
-        public const string InvincinleSpiceialAttack = "STAT_INVINCIBLESPECIALATTACK";                      // 模组属性：绝对戒指效果
-        public const string DrinkPotionStack = "STAT_DRINKPOTIONSTACK";                                     // 模组属性：喝下高级药水数量
-        public const string TelescopeCount = "STAT_TELESCOPECOUNT";                                         // 模组属性：望远镜数量
-        public const string ScaleOfTheAstralSeaEffect = "STAT_SCALEOFTHEASTRALSEAEFFECT";                   // 模组属性：圣海碎片效果计数器
-        public const string EcologicalSphereEffect = "STAT_ECOLOGICALSPHEREEFFECT";                         // 模组属性：生态球效果
-        public const string StrikeBack = "STAT_STRIKEBACK";                                                 // 模组属性：反击
-        public const string ElectricIce = "STAT_ELECTRICICE";                                               // 模组属性：电冰体效果
-        public const string GoldObtained = "STAT_GOLDOBTAINED";                                             // 模组属性：总获取叶子数量
-        public const string CompanionStrikeBack = "STAT_COMPANIONSTRIKEBACK";                               // 模组属性：同伴继承反击
-        public const string WindDamage = "WINDDAMAGE";                                                      // 模组属性：风属性伤害
-        public const string WindErosionDamage = "STAT_WINDEROSIONDAMAGE";                                   // 模组属性：风蚀伤害
-        public const string WindErosionMult = "STAT_WINDEROSIONMULT";                                       // 模组属性：风蚀基础倍率
-        public const string WindErosionCount = "STAT_WINDEROSIONCOUNT";                                     // 模组属性：风蚀可触发次数
-        public const string WindErosionLuck = "STAT_WINDEROSIONLUCK";                                       // 模组属性：风蚀额外触发概率
-        public const string WindErosionCritDamage = "STAT_WINDEROSIONCRITDAMAGE";                           // 模组属性：风蚀暴击伤害
-        public const string WindErosionDot = "STAT_WINDEROSIONDOT";                                         // 模组属性：空气钟倍率
-        public const string WindErosionOverFlow = "STAT_WINDEROSIONOVERFLOW";                               // 模组属性：风帆倍率
-        public const string WindErosionOverFlowAdd = "STAT_WINDEROSIONOVERFLOWADD";                         // 模组属性：风帆额外倍率
-        public const string WindErosionOverFlowBase = "STAT_WINDEROSIONOVERFLOWBASE";                       // 模组属性：风帆基础伤害
-        public const string CyanOrbUP = "STAT_CYANORBUP";                                                   // 模组属性：强化青绿色宝珠
-        public const string WindSwordDamage = "STAT_WINDSWORDDAMAGE";                                       // 模组属性：风之刃伤害
-        public const string WindSwordSpeed = "STAT_WINDSWORDSPEED";                                         // 模组属性：风之刃攻击速度
-        public const string WindSwordRange = "STAT_WINDSWORDRANGE";                                         // 模组属性：风之刃攻击范围
-        public const string WindSwordCount = "STAT_WINDSWORDCOUNT";                                         // 模组属性：风之刃额外攻击次数
-        public const string WindSwordCritDamage = "STAT_WINDSWORDCRITDAMAGE";                               // 模组属性：风之刃暴击伤害
-        public const string WindSwordMult = "STAT_WINDSWORDMULT";                                           // 模组属性：风之刃基础倍率
-        public const string WindSwordGreatSword = "STAT_WINDSWORD_GREATSWORD";                              // 模组属性：风之刃·狂澜
-        public const string WindSwordTurbulence = "STAT_WINDSWORD_TURBULENCE";                              // 模组属性：风之刃·湍流
-        public const string WindSwordSpiritDraw = "STAT_WINDSWORD_SPIRITDRAW";                              // 模组属性：风之刃·风灵箭
-        public const string WindPivotEffect = "STAT_WIND_PIVOT_EFFECT";                                     // 模组属性：风枢效果
+        #region 模组属性文本（原版属性见 StarToolBox.TextFile）
+        /// <summary>模组属性：侵蚀层数</summary>
+        public const string CurrentRosion = "STAT_CURRENTROSION";
+        /// <summary>模组属性：每获得x叶子增加1%所有伤害放大</summary>
+        public const string CoinToDamage = "STAT_COINTODAMAGE";
+        /// <summary>模组属性：消耗叶子时返还</summary>
+        public const string ReturnCoin = "STAT_RETURNCOIN";
+        /// <summary>模组属性：获得叶子时获得经验</summary>
+        public const string CoinToExp = "STAT_COINTOEXP";
+        /// <summary>模组属性：乐谱数量</summary>
+        public const string ScoreCount = "STAT_SCORECOUNT";
+        /// <summary>模组属性：许愿池额外容量计算</summary>
+        public const string MaxDimensionPocket = "STAT_MAXDIMENSIONPOCKET";
+        /// <summary>模组属性：背包额外槽位</summary>
+        public const string BrInventorySlot = "STAT_BRINVENTORYSLOT";
+        /// <summary>模组属性：防御力转所有伤害</summary>
+        public const string DefenseToAllDamage = "STAT_DEFENSETOALLDAMAGE";
+        /// <summary>模组属性：每获得xMP再生增加1%消耗MP伤害</summary>
+        public const string MPRegenToDamage = "STAT_MPREGENTODAMAGE";
+        /// <summary>模组属性：冰霜武具额外倍率</summary>
+        public const string FrostRelicAddMult = "STAT_FROSTRELICADDMULT";
+        /// <summary>模组属性：全体玩家防御</summary>
+        public const string AllPlayerDefense = "STAT_ALLPLAYERDEFENSE";
+        /// <summary>模组属性：全体玩家所有伤害</summary>
+        public const string AllPlayerAllDamage = "STAT_ALLPLAYERALLDAMAGE";
+        /// <summary>模组属性：全体玩家元素伤害</summary>
+        public const string AllPlayerElementalDamage = "STAT_ALLPLAYERELEMENTALDAMAGE";
+        /// <summary>模组属性：全体玩家暴击几率</summary>
+        public const string AllPlayerCrit = "STAT_ALLPLAYERCRIT";
+        /// <summary>模组属性：绝对戒指效果</summary>
+        public const string InvincinleSpiceialAttack = "STAT_INVINCIBLESPECIALATTACK";
+        /// <summary>模组属性：望远镜数量</summary>
+        public const string TelescopeCount = "STAT_TELESCOPECOUNT";
+        /// <summary>模组属性：圣海碎片效果计数器</summary>
+        public const string ScaleOfTheAstralSeaEffect = "STAT_SCALEOFTHEASTRALSEAEFFECT";
+        /// <summary>模组属性：生态球效果</summary>
+        public const string EcologicalSphereEffect = "STAT_ECOLOGICALSPHEREEFFECT";
+        /// <summary>模组属性：反击</summary>
+        public const string StrikeBack = "STAT_STRIKEBACK";
+        /// <summary>模组属性：电冰体效果</summary>
+        public const string ElectricIce = "STAT_ELECTRICICE";
+        /// <summary>模组属性：同伴继承反击</summary>
+        public const string CompanionStrikeBack = "STAT_COMPANIONSTRIKEBACK";
+        /// <summary>模组属性：风属性伤害</summary>
+        public const string WindDamage = "WINDDAMAGE";
+        /// <summary>模组属性：风蚀伤害</summary>
+        public const string WindErosionDamage = "STAT_WINDEROSIONDAMAGE";
+        /// <summary>模组属性：风蚀基础倍率</summary>
+        public const string WindErosionMult = "STAT_WINDEROSIONMULT";
+        /// <summary>模组属性：风蚀可触发次数</summary>
+        public const string WindErosionCount = "STAT_WINDEROSIONCOUNT";
+        /// <summary>模组属性：风蚀额外触发概率</summary>
+        public const string WindErosionLuck = "STAT_WINDEROSIONLUCK";
+        /// <summary>模组属性：风蚀暴击伤害</summary>
+        public const string WindErosionCritDamage = "STAT_WINDEROSIONCRITDAMAGE";
+        /// <summary>模组属性：空气钟倍率</summary>
+        public const string WindErosionDot = "STAT_WINDEROSIONDOT";
+        /// <summary>模组属性：风帆倍率</summary>
+        public const string WindErosionOverFlow = "STAT_WINDEROSIONOVERFLOW";
+        /// <summary>模组属性：风帆额外倍率</summary>
+        public const string WindErosionOverFlowAdd = "STAT_WINDEROSIONOVERFLOWADD";
+        /// <summary>模组属性：风帆基础伤害</summary>
+        public const string WindErosionOverFlowBase = "STAT_WINDEROSIONOVERFLOWBASE";
+        /// <summary>模组属性：强化青绿色宝珠</summary>
+        public const string CyanOrbUP = "STAT_CYANORBUP";
+        /// <summary>模组属性：风之刃伤害</summary>
+        public const string WindSwordDamage = "STAT_WINDSWORDDAMAGE";
+        /// <summary>模组属性：风之刃攻击速度</summary>
+        public const string WindSwordSpeed = "STAT_WINDSWORDSPEED";
+        /// <summary>模组属性：风之刃攻击范围</summary>
+        public const string WindSwordRange = "STAT_WINDSWORDRANGE";
+        /// <summary>模组属性：风之刃额外攻击次数</summary>
+        public const string WindSwordCount = "STAT_WINDSWORDCOUNT";
+        /// <summary>模组属性：风之刃暴击伤害</summary>
+        public const string WindSwordCritDamage = "STAT_WINDSWORDCRITDAMAGE";
+        /// <summary>模组属性：风之刃基础倍率</summary>
+        public const string WindSwordMult = "STAT_WINDSWORDMULT";
+        /// <summary>模组属性：风之刃·狂澜</summary>
+        public const string WindSwordGreatSword = "STAT_WINDSWORD_GREATSWORD";
+        /// <summary>模组属性：风之刃·湍流</summary>
+        public const string WindSwordTurbulence = "STAT_WINDSWORD_TURBULENCE";
+        /// <summary>模组属性：风之刃·风灵箭</summary>
+        public const string WindSwordSpiritDraw = "STAT_WINDSWORD_SPIRITDRAW";
+        /// <summary>模组属性：风枢效果</summary>
+        public const string WindPivotEffect = "STAT_WIND_PIVOT_EFFECT";
 
         #endregion
         #region 服装文本
@@ -721,7 +563,8 @@ namespace SPMod.Tool
         {
             InitializationCostumeText = false;
             InitializationWeaponText = false;
-            foreach (ModKeyWord Data in LoadModContent.ModKeywordEntityData)
+            // 包括工具库自带的通用词条；描述统一用 ModKeyword_{ID}_Effect。
+            foreach (ModKeyWord Data in ToolBoxContent.Keywords)
             {
                 KeywordDatabase.Modify(Data.ID, modifier =>
                 {

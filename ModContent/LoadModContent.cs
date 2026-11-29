@@ -1,4 +1,4 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using Mirror;
 using SPMod.Tool;
 using System;
@@ -10,8 +10,8 @@ using static ComboEffect_Debuff;
 using static ComboEffectBase;
 using static Miracle;
 using static Miracle_StatusInstance;
-using static SPMod.Tool.EffectConstant;
 using static SPMod.Tool.ModuleComponents;
+using static SPMod.Tool.ModElements;
 using Object = UnityEngine.Object;
 using StatusGroup = Charm_StatusInstance.StatusGroup;
 
@@ -19,19 +19,10 @@ namespace SPMod.ModContent
 {
     public static class LoadModContent
     {
-        public static uint ModAssetId = 1000000000u;
-        public static uint LoadModAssetId()
-        {
-            uint AssetId = ModAssetId;
-            ModAssetId += 1u;
-            return AssetId;
-        }
+        /// <summary>资产 ID 发号统一由工具库运行时负责，避免和工具库创建的内容撞号。</summary>
+        public static uint LoadModAssetId() => ToolBoxRuntime.NewAssetId();
 
-        public static PropertyInfo AssetIdProperty = AccessTools.Property(typeof(NetworkIdentity), "assetId");
-        public static void SetModAssetId(NetworkIdentity Target, uint AssetId)
-        {
-            AssetIdProperty.SetValue(Target, AssetId);
-        }
+        public static void SetModAssetId(NetworkIdentity Target, uint AssetId) => ToolBoxRuntime.SetModAssetId(Target, AssetId);
 
         static LoadModContent()
         {
@@ -53,9 +44,9 @@ namespace SPMod.ModContent
         [
             new ModMiracle("Bard", "HURRICANE").SetStat("WIND_DAMAGE/5=Positive", "WIND_EROSION_DAMAGE/25=Positive").EndCreate(),
             new ModMiracle("SwordDancer", "WINDSWORD").SetStat("CHARM_DAMAGE_BONUS/15=Positive", "CRITICAL_DAMAGE_RATE/20=Positive").EndCreate(),
-            new ModMiracle("Shaman", "CURSE").SetStat("DEBUFF_DAMAGE/20=Positive", "DEBUFF_DURATION/40=Positive").EndCreate(),
-            new ModMiracle("Negotiator", "SAVVY").SetStat("NEGOTIATION/10=Positive", "LEAF_DROP/40=Positive").EndCreate(),
-            new ModMiracle("Knight", "WEAPON").SetStat("BASIC_ATTACK_DAMAGE/20=Positive", "SPECIAL_ATTACK_DAMAGE/20=Positive").EndCreate(),
+            new ModMiracle("Shaman", TextFile.Combo_Curse).SetStat("DEBUFF_DAMAGE/20=Positive", "DEBUFF_DURATION/40=Positive").EndCreate(),
+            new ModMiracle("Negotiator", TextFile.Combo_Savvy).SetStat("NEGOTIATION/10=Positive", "LEAF_DROP/40=Positive").EndCreate(),
+            new ModMiracle("Knight", TextFile.Combo_Weapon).SetStat("BASIC_ATTACK_DAMAGE/20=Positive", "SPECIAL_ATTACK_DAMAGE/20=Positive").EndCreate(),
         ];
         public static Dictionary<string, List<StatInfo>> ModfyisMiracleStatus = new()
         {
@@ -145,11 +136,7 @@ namespace SPMod.ModContent
             new ModKeyWord("Stat_GuaranteedCrit", true, CritColor),
             new ModKeyWord("Stat_ElectricIce", true, IceColor),
             new ModKeyWord("Stat_ElementalDamage", true, ElementalColor).UseKeyWordSprite("HighestElementalDamage"),
-            new ModKeyWord("Stat_DirectWeaponDamage", false, Color.white).UseKeyWordSprite("PhysicalDamage").CreateStatus("DIRECT_WEAPON_DAMAGE", "%"),
-            new ModKeyWord("Stat_MeleeDamage", false, Color.white).UseKeyWordSprite("PhysicalDamage").CreateStatus("MELEE_DAMAGE", "%"),
-            new ModKeyWord("Stat_MagicCooldownReduction", true, CooldownColor).UseKeyWordSprite("CooldownRecovery").CreateStatus("MAGIC_COOLDOWN_REDUCTION", "%"),
             new ModKeyWord("Stat_MaxDimensionPocket", false, Color.white).CreateStatus("MAX_DIMENSION_POCKET"),
-            new ModKeyWord("Stat_GoldObtained", false, Color.white).CreateStatus("STAT_GOLDOBTAINED"),
             new ModKeyWord("Stat_BrInventorySlot", false, Color.white).CreateStatus("BR_INVENTORY_SLOT"),
             new ModKeyWord("Stat_CurrentRosion", false, Color.white).CreateStatus("CURRENT_ROSION"),
             new ModKeyWord("Stat_DefenseToAllDamage", false, Color.white).CreateStatus("DEFENSE_TO_ALLDAMAGE"),
@@ -164,7 +151,6 @@ namespace SPMod.ModContent
             new ModKeyWord("Stat_WindErosionLuck", false, Color.white).CreateStatus("WIND_EROSION_LUCK", "%"),
             new ModKeyWord("Stat_WindErosionDot", false, Color.white).CreateStatus("WIND_EROSION_DOT"),
             new ModKeyWord("Stat_WindErosionOverFlow", false, Color.white).CreateStatus("WIND_EROSION_OVER_FLOW"),
-            new ModKeyWord("Stat_DrinkPotionStack", true, ElementalColor).CreateStatus("DRINK_POTION_STACK"),
             new ModKeyWord("Stat_WindSwordDamage", false, Color.white).CreateStatus("WIND_SWORD_DAMAGE", "%"),
             new ModKeyWord("Stat_WindSwordSpeed", false, Color.white).CreateStatus("WIND_SWORD_SPEED", "%"),
             new ModKeyWord("Stat_WindSwordRange", false, Color.white).CreateStatus("WIND_SWORD_RANGE", "%"),
@@ -272,12 +258,12 @@ namespace SPMod.ModContent
             new ModDamageKey("ShadowThorns", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(WeaponIDs.LightlessBlade),
             new ModDamageKey("FallingRock", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(WeaponIDs.StoneSword),
             new ModDamageKey("LightningStrike", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(WeaponIDs.LightningGreatSwordS3G),
-            new ModDamageKey("Vortex", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(WeaponIDs.Vortex),
+            new ModDamageKey("Vortex", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(ModWeaponIDs.Vortex),
             new ModDamageKey("IceSpike", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(WeaponIDs.IcicleSword),
             new ModDamageKey("AdditionalWeaponDamageWind", DamageIdEntity.ECategory.Weapon),
-            new ModDamageKey("Kusanagi", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(WeaponIDs.Kusanagi),
-            new ModDamageKey("WindSpiritArrow", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(WeaponIDs.SpiritDraw),
-            new ModDamageKey("WindSong", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(WeaponIDs.SpiritDraw),
+            new ModDamageKey("Kusanagi", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(ModWeaponIDs.Kusanagi),
+            new ModDamageKey("WindSpiritArrow", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(ModWeaponIDs.SpiritDraw),
+            new ModDamageKey("WindSong", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(ModWeaponIDs.SpiritDraw),
             new ModDamageKey("PoisonDetonation", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(WeaponIDs.PurpleJacket),
             new ModDamageKey("EnchantedBlade", DamageIdEntity.ECategory.Weapon).SetSourceWeapon(WeaponIDs.YuisShortDagger),
 
@@ -574,24 +560,22 @@ namespace SPMod.ModContent
                     }
             }, // 正午磨刀石
         };
-        public static Dictionary<string, ItemEntity> GetModItem = [];
-        public static List<ModItem> ModItemEntityData =
-        [
-            new ModItem("BoxingGloves", EItemRarity.Common)
-            .CreateCharm(Tools.SetCategories("STURDY"),
+        /// <summary>全部模组物品，仅用于注册与遍历；具体定义见上方字段。</summary>
+        public static ModItem BoxingGloves = new ModItem("BoxingGloves", EItemRarity.Common)
+            .CreateCharm(Tools.SetCategories(TextFile.Combo_Sturdy),
             [
                 Tools.SetStatusGroup("PHYSICAL_DAMAGE", 2, 4),
                 Tools.SetStatusGroup("DEFENSE", 2, 4)
-            ], false),//拳击手套
+            ], false); //拳击手套
 
-            new ModItem("SwordOfKings", EItemRarity.Legend)
-            .CreateCharm(Tools.SetCategories("STURDY"),
+        public static ModItem SwordOfKings = new ModItem("SwordOfKings", EItemRarity.Legend)
+            .CreateCharm(Tools.SetCategories(TextFile.Combo_Sturdy),
             [
                 Tools.SetStatusGroup("DIRECT_WEAPON_DAMAGE", 8, 16, 24, 32, 40)
-            ]),//王者之剑
+            ]); //王者之剑
 
-            new ModItem("MeteoricIronMedal", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("FLAMESWORD"), Action =>
+        public static ModItem MeteoricIronMedal = new ModItem("MeteoricIronMedal", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_FlameSword), Action =>
             {
                 Charm_FlameSwordAutoAttack Effect = Action.resourcePrefab.AddComponent<Charm_FlameSwordAutoAttack>();
                 Effect.isWeaponRelatedCharm = false;
@@ -600,10 +584,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 4;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//陨铁勋章
+            }); //陨铁勋章
 
-            new ModItem("MidasRing", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("SAVVY"), Action =>
+        public static ModItem MidasRing = new ModItem("MidasRing", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Savvy), Action =>
             {
                 Charm_GoldDamage Effect = Action.resourcePrefab.AddComponent<Charm_GoldDamage>();
                 Effect.isWeaponRelatedCharm = false;
@@ -612,10 +596,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 2;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//迈达斯的黄金手镯
+            }); //迈达斯的黄金手镯
 
-            new ModItem("TaxTreaty", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("SAVVY"), Action =>
+        public static ModItem TaxTreaty = new ModItem("TaxTreaty", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Savvy), Action =>
             {
                 Charm_ReturnGold Effect = Action.resourcePrefab.AddComponent<Charm_ReturnGold>();
                 Effect.isWeaponRelatedCharm = false;
@@ -623,18 +607,18 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//税收协定
+            }); //税收协定
 
-            new ModItem("WindSpriteHairWax", EItemRarity.Legend)
+        public static ModItem WindSpriteHairWax = new ModItem("WindSpriteHairWax", EItemRarity.Legend)
             .CreateCharm(Tools.SetCategories("COMET"),
             [
                 Tools.SetStatusGroup("DASH_COUNT", 1, 1, 2, 2, 2),
                 Tools.SetStatusGroup("DASH_INVINCIBLE_TIME_BONUS", 0, 0, 0, 0, 100),
                 Tools.SetStatusGroup("DASH_RECOVERY_SPEED", 6, 12, 18, 24, 30)
-            ]),//风精灵的发蜡
+            ]); //风精灵的发蜡
 
-            new ModItem("MasterBracelet", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("WEAPON"), Action =>
+        public static ModItem MasterBracelet = new ModItem("MasterBracelet", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Weapon), Action =>
             {
                 Charm_InvincibleDefense Effect = Action.resourcePrefab.AddComponent<Charm_InvincibleDefense>();
                 Effect.isWeaponRelatedCharm = true;
@@ -648,10 +632,10 @@ namespace SPMod.ModContent
                 }.ToArray();
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//大师手镯
+            }); //大师手镯
 
-            new ModItem("RedDogSymbolA", EItemRarity.Rare).SetCost(1000)
-            .CustomCreateCharm(Tools.SetCategories("COMPANION"), Action =>
+        public static ModItem RedDogSymbolA = new ModItem("RedDogSymbolA", EItemRarity.Rare).SetCost(1000)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Companion), Action =>
             {
                 Action.aName =  new LocalizedString("Item_WeaselKnight_Name");
                 Action.aFlavorText = new LocalizedString("Item_WeaselKnight_FlavorText");
@@ -665,10 +649,10 @@ namespace SPMod.ModContent
                 Effect.levelBonusByLevel = [Value.IntMult(5f), Value.IntMult(6f), Value.IntMult(7f)];
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//超级科林
+            }); //超级科林
 
-            new ModItem("RedDogSymbolB", EItemRarity.Rare).SetCost(1500)
-            .CustomCreateCharm(Tools.SetCategories("COMPANION"), Action =>
+        public static ModItem RedDogSymbolB = new ModItem("RedDogSymbolB", EItemRarity.Rare).SetCost(1500)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Companion), Action =>
             {
                 Action.aName =  new LocalizedString("Item_WeaselKnight_Name");
                 Action.aFlavorText = new LocalizedString("Item_WeaselKnight_FlavorText");
@@ -682,10 +666,10 @@ namespace SPMod.ModContent
                 Effect.levelBonusByLevel = [Value.IntMult(10f), Value.IntMult(12f), Value.IntMult(14f)];
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//超级科林2
+            }); //超级科林2
 
-            new ModItem("RedDogSymbolC", EItemRarity.Rare).SetCost(2000)
-            .CustomCreateCharm(Tools.SetCategories("COMPANION"), Action =>
+        public static ModItem RedDogSymbolC = new ModItem("RedDogSymbolC", EItemRarity.Rare).SetCost(2000)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Companion), Action =>
             {
                 Action.aName =  new LocalizedString("Item_WeaselKnight_Name");
                 Action.aFlavorText = new LocalizedString("Item_WeaselKnight_FlavorText");
@@ -701,10 +685,10 @@ namespace SPMod.ModContent
                 Effect.defaultReviveTimer = new Timer(18f);
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//超级科林3
+            }); //超级科林3
 
-            new ModItem("CurseNail", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("CURSE"), Action =>
+        public static ModItem CurseNail = new ModItem("CurseNail", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Curse), Action =>
             {
                 Charm_SuperDebuffDamage Effect = Action.resourcePrefab.AddComponent<Charm_SuperDebuffDamage>();
                 Effect.isWeaponRelatedCharm = false;
@@ -712,10 +696,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 4;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//诅咒之钉
+            }); //诅咒之钉
 
-            new ModItem("HeartofElements", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("ELEMENTAL"), Action =>
+        public static ModItem HeartofElements = new ModItem("HeartofElements", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Elemental), Action =>
             {
                 Charm_ElementAllocation Effect = Action.resourcePrefab.AddComponent<Charm_ElementAllocation>();
                 Effect.isWeaponRelatedCharm = false;
@@ -727,10 +711,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 2;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//元素之心
+            }); //元素之心
 
-            new ModItem("ShadowGuardian", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("SHADOW"), Action =>
+        public static ModItem ShadowGuardian = new ModItem("ShadowGuardian", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Shadow), Action =>
             {
                 Charm_DodgeShield Effect = Action.resourcePrefab.AddComponent<Charm_DodgeShield>();
                 Effect.isWeaponRelatedCharm = false;
@@ -738,10 +722,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//暗影守护者
+            }); //暗影守护者
 
-            new ModItem("ScoreSymphony", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("WINDSONG"), Action =>
+        public static ModItem ScoreSymphony = new ModItem("ScoreSymphony", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Windsong), Action =>
             {
                 Charm_ScoreCountAttackSpeed Effect = Action.resourcePrefab.AddComponent<Charm_ScoreCountAttackSpeed>();
                 Effect.isWeaponRelatedCharm = false;
@@ -749,16 +733,16 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 2;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//乐谱"交响曲"
+            }); //乐谱"交响曲"
 
-            new ModItem("PureWhiteCore", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("LAKE"), Action =>
+        public static ModItem PureWhiteCore = new ModItem("PureWhiteCore", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Lake), Action =>
             {
                 Charm_CustomStatus Effect = Action.resourcePrefab.AddComponent<Charm_CustomStatus>();
                 Effect.isWeaponRelatedCharm = false;
                 Effect.effectsString = [new("ModCharmEffect_MPRegenDamage")];
                 Effect.ValueByLevel = [3, 2, 1];
-                Effect.ValueName = TextFile.MPRegenToDamage;
+                Effect.ValueName = ModText.MPRegenToDamage;
                 Effect.stats = new List<StatusGroup>()
                 {
                     Tools.SetStatusGroup("MP_SKILL_DAMAGE", 5)
@@ -766,10 +750,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 2;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//纯白核心
+            }); //纯白核心
 
-            new ModItem("SolarProminence").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("EMBER", "FLAMESWORD"), Action =>
+        public static ModItem SolarProminence = new ModItem("SolarProminence").SetDual()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Ember, TextFile.Combo_FlameSword), Action =>
             {
                 Charm_BurnFlameSword Effect = Action.resourcePrefab.AddComponent<Charm_BurnFlameSword>();
                 Effect.isWeaponRelatedCharm = false;
@@ -782,23 +766,23 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 4;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//日珥
+            }); //日珥
 
-            new ModItem("GrowthFund").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("FORTUNE", "SAVVY"), Action =>
+        public static ModItem GrowthFund = new ModItem("GrowthFund").SetDual()
+            .CustomCreateCharm(Tools.SetCategories("FORTUNE", TextFile.Combo_Savvy), Action =>
             {
                 Charm_CustomStatus Effect = Action.resourcePrefab.AddComponent<Charm_CustomStatus>();
                 Effect.isWeaponRelatedCharm = false;
                 Effect.effectsString = [new("ModCharmEffect_CoinToExp")];
                 Effect.ValueByLevel = [1];
-                Effect.ValueName = TextFile.CoinToExp;
+                Effect.ValueName = ModText.CoinToExp;
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//成长基金
+            }); //成长基金
 
-            new ModItem("BumpyFate").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("GUARDIAN", "SHADOW"), Action =>
+        public static ModItem BumpyFate = new ModItem("BumpyFate").SetDual()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Guardian, TextFile.Combo_Shadow), Action =>
             {
                 Charm_DodgeThorns Effect = Action.resourcePrefab.AddComponent<Charm_DodgeThorns>();
                 Effect.isWeaponRelatedCharm = false;
@@ -811,24 +795,24 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//命运坎坷
+            }); //命运坎坷
 
-            new ModItem("FrostyAnvil").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("GLACIER", "FROST"), Action =>
+        public static ModItem FrostyAnvil = new ModItem("FrostyAnvil").SetDual()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Glacier, TextFile.Combo_Frost), Action =>
             {
                 Charm_FrozenFrostRelic Effect = Action.resourcePrefab.AddComponent<Charm_FrozenFrostRelic>();
                 Effect.isWeaponRelatedCharm = false;
                 Effect.effectsString = [new("ModCharmEffect_FrozenFrostRelic")];
                 Effect.Ending = "%";
-                Effect.ValueName = TextFile.FrostRelicAddMult;
+                Effect.ValueName = ModText.FrostRelicAddMult;
                 Effect.ValueByLevel = [30, 60, 90, 120, 150, 180, 210, 240];
                 Effect.maxLevel = 7;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//寒霜铁砧
+            }); //寒霜铁砧
 
-            new ModItem("AmplifierComponent").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("PRECISION", "MYSTIC"), Action =>
+        public static ModItem AmplifierComponent = new ModItem("AmplifierComponent").SetDual()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Precision, TextFile.Combo_Mystic), Action =>
             {
                 Charm_IgnoreDefensiveCrit Effect = Action.resourcePrefab.AddComponent<Charm_IgnoreDefensiveCrit>();
                 Effect.isWeaponRelatedCharm = false;
@@ -836,35 +820,35 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//增幅器组件
+            }); //增幅器组件
 
-            new ModItem("HolyGuardian", EItemRarity.Common)
-            .CreateCharm(Tools.SetCategories("PARTY"),
+        public static ModItem HolyGuardian = new ModItem("HolyGuardian", EItemRarity.Common)
+            .CreateCharm(Tools.SetCategories(TextFile.Combo_Party),
             [
                 Tools.SetStatusGroup("ALL_PLAYER_DEFENSE", 2, 4),
-            ], false),//神圣守护
+            ], false); //神圣守护
 
-            new ModItem("Support", EItemRarity.Uncommon)
-            .CreateCharm(Tools.SetCategories("PARTY"),
+        public static ModItem Support = new ModItem("Support", EItemRarity.Uncommon)
+            .CreateCharm(Tools.SetCategories(TextFile.Combo_Party),
             [
                 Tools.SetStatusGroup("ALL_PLAYER_ELEMENTAL_DAMAGE", 1, 2, 3, 4),
-            ], false),//支援
+            ], false); //支援
 
-            new ModItem("NaptimePillow", EItemRarity.Uncommon)
-            .CreateCharm(Tools.SetCategories("PARTY"),
+        public static ModItem NaptimePillow = new ModItem("NaptimePillow", EItemRarity.Uncommon)
+            .CreateCharm(Tools.SetCategories(TextFile.Combo_Party),
             [
                 Tools.SetStatusGroup("MAX_HP", 10, 20, 30, 40),
                 Tools.SetStatusGroup("REVIVE_PLAYER_HASTE", 20)
-            ]),//爱心睡眠抱枕
+            ]); //爱心睡眠抱枕
 
-            new ModItem("WeaknessIndicator", EItemRarity.Rare)
-            .CreateCharm(Tools.SetCategories("PARTY"),
+        public static ModItem WeaknessIndicator = new ModItem("WeaknessIndicator", EItemRarity.Rare)
+            .CreateCharm(Tools.SetCategories(TextFile.Combo_Party),
             [
                 Tools.SetStatusGroup("ALL_PLAYER_CRIT", 3, 6, 9, 12, 15),
-            ]),//弱点标记
+            ]); //弱点标记
 
-            new ModItem("UnityFlag", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("PARTY"), Action =>
+        public static ModItem UnityFlag = new ModItem("UnityFlag", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Party), Action =>
             {
                 Charm_MultiPlayerAddStatus Effect = Action.resourcePrefab.AddComponent<Charm_MultiPlayerAddStatus>();
                 Effect.isWeaponRelatedCharm = false;
@@ -872,9 +856,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//团结旗帜
+            }); //团结旗帜
 
-            new ModItem("ArtificialSpiritIfiel", EItemRarity.Rare)
+        public static ModItem ArtificialSpiritIfiel = new ModItem("ArtificialSpiritIfiel", EItemRarity.Rare)
             .CustomCreateCharm([], Action =>
             {
                 Charm_ShootBack Effect = Action.resourcePrefab.AddComponent<Charm_ShootBack>();
@@ -883,10 +867,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//人工精灵伊菲尔
+            }); //人工精灵伊菲尔
 
-            new ModItem("UnhallowedRitePaper", EItemRarity.Uncommon)
-            .CustomCreateCharm(Tools.SetCategories("COMPANION"), Action =>
+        public static ModItem UnhallowedRitePaper = new ModItem("UnhallowedRitePaper", EItemRarity.Uncommon)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Companion), Action =>
             {
                 Charm_BodyBomb Effect = Action.resourcePrefab.AddComponent<Charm_BodyBomb>();
                 Effect.isWeaponRelatedCharm = false;
@@ -894,10 +878,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 4;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//邪祭咒纸
+            }); //邪祭咒纸
 
-            new ModItem("DevilPact", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("COMPANION"), Action =>
+        public static ModItem DevilPact = new ModItem("DevilPact", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Companion), Action =>
             {
                 Charm_SummonUnit Effect = Action.resourcePrefab.AddComponent<Charm_SummonUnit>();
                 Effect.isWeaponRelatedCharm = false;
@@ -916,10 +900,10 @@ namespace SPMod.ModContent
                 UnitAvatar component = Effect.unitPrefab.GetComponent<UnitAvatar>();
                 Effect.unitName = new LocalizedString(component.defaultNameKey);
                 component.miniFaceChipSprite = Tools.LoadModSprite("Item_DevilPact_MiniIcon");
-            }),//恶魔契约
+            }); //恶魔契约
 
-            new ModItem("BottledLightning").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("MAGITECH", "DARKCLOUD"), Action =>
+        public static ModItem BottledLightning = new ModItem("BottledLightning").SetDual()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Magitech, TextFile.Combo_DarkCloud), Action =>
             {
                 Charm_ElectricDarkCloud Effect = Action.resourcePrefab.AddComponent<Charm_ElectricDarkCloud>();
                 Effect.isWeaponRelatedCharm = false;
@@ -927,9 +911,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//瓶装闪电
+            }); //瓶装闪电
 
-            new ModItem("BluePointer", EItemRarity.Legend)
+        public static ModItem BluePointer = new ModItem("BluePointer", EItemRarity.Legend)
             .CustomCreateCharm([], Action =>
             {
                 Charm_CharmStatusInheritance Effect = Action.resourcePrefab.AddComponent<Charm_CharmStatusInheritance>();
@@ -938,9 +922,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//指北的蓝色针
+            }); //指北的蓝色针
 
-            new ModItem("EnhancedCompass", EItemRarity.Rare)
+        public static ModItem EnhancedCompass = new ModItem("EnhancedCompass", EItemRarity.Rare)
             .CustomSet(Set => Set.IsWitchItem = true)
             .CustomCreateCharm([], Action =>
             {
@@ -950,10 +934,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//强化罗盘
+            }); //强化罗盘
 
-            new ModItem("SolisThunder").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("FLAMESWORD", "DARKCLOUD"), Action =>
+        public static ModItem SolisThunder = new ModItem("SolisThunder").SetDual()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_FlameSword, TextFile.Combo_DarkCloud), Action =>
             {
                 Charm_ThunderFireSword Effect = Action.resourcePrefab.AddComponent<Charm_ThunderFireSword>();
                 Effect.isWeaponRelatedCharm = false;
@@ -966,10 +950,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//索利斯·桑德
+            }); //索利斯·桑德
 
-            new ModItem("SpearofZeus").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("FROST", "DARKCLOUD"), Action =>
+        public static ModItem SpearofZeus = new ModItem("SpearofZeus").SetDual()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Frost, TextFile.Combo_DarkCloud), Action =>
             {
                 Charm_SpearofZeus Effect = Action.resourcePrefab.AddComponent<Charm_SpearofZeus>();
                 Effect.isWeaponRelatedCharm = false;
@@ -991,10 +975,10 @@ namespace SPMod.ModContent
                 ChargingCharm OrigEffect = Item.resourcePrefab.GetComponent<ChargingCharm>();
                 ChargingCharm Effect = Action.resourcePrefab.GetComponent<ChargingCharm>();
                 Effect.chargeCompleteFxPrefab = OrigEffect.chargeCompleteFxPrefab;
-            }),//宙斯之矛
+            }); //宙斯之矛
 
-            new ModItem("SecretCloak", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("SHADOW"), Action =>
+        public static ModItem SecretCloak = new ModItem("SecretCloak", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Shadow), Action =>
             {
                 Charm_SilentStrike Effect = Action.resourcePrefab.AddComponent<Charm_SilentStrike>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1006,10 +990,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 4;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//隐秘斗篷
+            }); //隐秘斗篷
 
-            new ModItem("Caliburn", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("LAKE"), Action =>
+        public static ModItem Caliburn = new ModItem("Caliburn", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Lake), Action =>
             {
                 Charm_Caliburn Effect = Action.resourcePrefab.AddComponent<Charm_Caliburn>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1017,22 +1001,22 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 4;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//石中剑
+            }); //石中剑
 
-            new ModItem("Excalibur", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("LAKE"), Action =>
+        public static ModItem Excalibur = new ModItem("Excalibur", EItemRarity.Legend)
+            .SetCannotBeReward()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Lake), Action =>
             {
-                Action.activeType = EItemActiveType.Hidden;
                 Charm_Excalibur Effect = Action.resourcePrefab.AddComponent<Charm_Excalibur>();
                 Effect.isWeaponRelatedCharm = false;
                 Effect.effectsString = [new("ModCharmEffect_Excalibur")];
                 Effect.maxLevel = 4;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//湖中剑
+            }); //湖中剑
 
-            new ModItem("LuckyCoin").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("FORTUNE", "PRECISION"), Action =>
+        public static ModItem LuckyCoin = new ModItem("LuckyCoin").SetDual()
+            .CustomCreateCharm(Tools.SetCategories("FORTUNE", TextFile.Combo_Precision), Action =>
             {
                 Charm_LuckCrit Effect = Action.resourcePrefab.AddComponent<Charm_LuckCrit>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1040,10 +1024,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//幸运硬币
+            }); //幸运硬币
 
-            new ModItem("AlchemistsFlask", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("ALCHEMY"), Action =>
+        public static ModItem AlchemistsFlask = new ModItem("AlchemistsFlask", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Alchemy), Action =>
             {
                 Charm_Alchemy Effect = Action.resourcePrefab.AddComponent<Charm_Alchemy>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1051,10 +1035,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//炼金术士的烧瓶
+            }); //炼金术士的烧瓶
 
-            new ModItem("PhilosopherStone", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("ALCHEMY"), Action =>
+        public static ModItem PhilosopherStone = new ModItem("PhilosopherStone", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Alchemy), Action =>
             {
                 Charm_Sage Effect = Action.resourcePrefab.AddComponent<Charm_Sage>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1062,10 +1046,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//贤者之石
+            }); //贤者之石
 
-            new ModItem("DeepSpaceObserver", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("PLANET"), Action =>
+        public static ModItem DeepSpaceObserver = new ModItem("DeepSpaceObserver", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Planet), Action =>
             {
                 Charm_Telescope Effect = Action.resourcePrefab.AddComponent<Charm_Telescope>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1073,24 +1057,24 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 1;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//深空观测者
+            }); //深空观测者
 
-            new ModItem("KeelFrgment", EItemRarity.Uncommon)
-            .CreateCharm(Tools.SetCategories("MYSTIC"),
+        public static ModItem KeelFrgment = new ModItem("KeelFrgment", EItemRarity.Uncommon)
+            .CreateCharm(Tools.SetCategories(TextFile.Combo_Mystic),
             [
                 Tools.SetStatusGroup("MAX_HP", 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30),
                 Tools.SetStatusGroup("FINAL_DAMAGE", 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45)
-            ]),//龙骨碎片
+            ]); //龙骨碎片
 
-            new ModItem("Amber", EItemRarity.Uncommon)
-            .CreateCharm(Tools.SetCategories("MYSTIC"),
+        public static ModItem Amber = new ModItem("Amber", EItemRarity.Uncommon)
+            .CreateCharm(Tools.SetCategories(TextFile.Combo_Mystic),
             [
                 Tools.SetStatusGroup("DEFENSE", 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30),
                 Tools.SetStatusGroup("TRUE_DAMAGE", 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8)
-            ]),//琥珀
+            ]); //琥珀
 
-            new ModItem("WhiteEggShell", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("MYSTIC"), Action =>
+        public static ModItem WhiteEggShell = new ModItem("WhiteEggShell", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Mystic), Action =>
             {
                 Charm_IgnoreDefensiveDamage Effect = Action.resourcePrefab.AddComponent<Charm_IgnoreDefensiveDamage>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1098,10 +1082,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 4;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//白蛋壳
+            }); //白蛋壳
 
-            new ModItem("LightningBottle", EItemRarity.Uncommon)
-            .CustomCreateCharm(Tools.SetCategories("DARKCLOUD"), Action =>
+        public static ModItem LightningBottle = new ModItem("LightningBottle", EItemRarity.Uncommon)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_DarkCloud), Action =>
             {
                 Charm_EXLightningBottle Effect = Action.resourcePrefab.AddComponent<Charm_EXLightningBottle>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1113,10 +1097,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = false;
                 Effect.enabled = false;
-            }),//云瓶
+            }); //云瓶
 
-            new ModItem("Valiya", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("WEAPON"), Action =>
+        public static ModItem Valiya = new ModItem("Valiya", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Weapon), Action =>
             {
                 Charm_InvincinleSpiceialAttack Effect = Action.resourcePrefab.AddComponent<Charm_InvincinleSpiceialAttack>();
                 Effect.isWeaponRelatedCharm = true;
@@ -1141,10 +1125,10 @@ namespace SPMod.ModContent
                 Charm_SweepRange OrigEffect = Item.resourcePrefab.GetComponent<Charm_SweepRange>();
                 Charm_InvincinleSpiceialAttack Effect = Action.resourcePrefab.GetComponent<Charm_InvincinleSpiceialAttack>();
                 Effect.weaponFxPrefab = OrigEffect.weaponFxPrefab;
-            }),//绝对戒指
+            }); //绝对戒指
 
-            new ModItem("ShieldCrest", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("WEAPON"), Action =>
+        public static ModItem ShieldCrest = new ModItem("ShieldCrest", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Weapon), Action =>
             {
                 Charm_AddPerfectGuardTime Effect = Action.resourcePrefab.AddComponent<Charm_AddPerfectGuardTime>();
                 Effect.isWeaponRelatedCharm = true;
@@ -1172,10 +1156,10 @@ namespace SPMod.ModContent
                 Charm_GrowthGuard OrigEffect = Item.resourcePrefab.GetComponent<Charm_GrowthGuard>();
                 Charm_AddPerfectGuardTime Effect = Action.resourcePrefab.GetComponent<Charm_AddPerfectGuardTime>();
                 Effect.equipFxPrefab = OrigEffect.equipFxPrefab;
-            }),//铁壁盾徽
+            }); //铁壁盾徽
 
-             new ModItem("Epaulette", EItemRarity.Uncommon)
-            .CustomCreateCharm(Tools.SetCategories("STURDY"), Action =>
+        public static ModItem Epaulette = new ModItem("Epaulette", EItemRarity.Uncommon)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Sturdy), Action =>
             {
                 Charm_GrowthParry Effect = Action.resourcePrefab.AddComponent<Charm_GrowthParry>();
                 Effect.isWeaponRelatedCharm = true;
@@ -1195,10 +1179,10 @@ namespace SPMod.ModContent
                 Charm_GrowthParry Effect = Action.resourcePrefab.GetComponent<Charm_GrowthParry>();
                 Effect.equipFxPrefab = OrigEffect.equipFxPrefab;
                 Effect.bulletPrefab = OrigEffect.bulletPrefab;
-            }),//决斗家肩章
+            }); //决斗家肩章
 
-            new ModItem("KatanaClash", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("WEAPON"), Action =>
+        public static ModItem KatanaClash = new ModItem("KatanaClash", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Weapon), Action =>
             {
                 Charm_GrowthKatana Effect = Action.resourcePrefab.AddComponent<Charm_GrowthKatana>();
                 Effect.isWeaponRelatedCharm = true;
@@ -1222,10 +1206,10 @@ namespace SPMod.ModContent
                 Charm_GrowthKatana OrigEffect = Item.resourcePrefab.GetComponent<Charm_GrowthKatana>();
                 Charm_GrowthKatana Effect = Action.resourcePrefab.GetComponent<Charm_GrowthKatana>();
                 Effect.equipFxPrefab = OrigEffect.equipFxPrefab;
-            }),//名匠的刀格
+            }); //名匠的刀格
 
-            new ModItem("BoltHead", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("WEAPON"), Action =>
+        public static ModItem BoltHead = new ModItem("BoltHead", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Weapon), Action =>
             {
                 Charm_InvincinleForReLoad Effect = Action.resourcePrefab.AddComponent<Charm_InvincinleForReLoad>();
                 Effect.isWeaponRelatedCharm = true;
@@ -1249,23 +1233,23 @@ namespace SPMod.ModContent
                 Charm_GrowthCrossbow OrigEffect = Item.resourcePrefab.GetComponent<Charm_GrowthCrossbow>();
                 Charm_InvincinleForReLoad Effect = Action.resourcePrefab.GetComponent<Charm_InvincinleForReLoad>();
                 Effect.equipFxPrefab = OrigEffect.equipFxPrefab;
-            }),//神射手的曲柄
+            }); //神射手的曲柄
 
-            new ModItem("EcologicalSphere").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("PLANET", "LAKE"), Action =>
+        public static ModItem EcologicalSphere = new ModItem("EcologicalSphere").SetDual()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Planet, TextFile.Combo_Lake), Action =>
             {
                 Charm_CustomStatus Effect = Action.resourcePrefab.AddComponent<Charm_CustomStatus>();
                 Effect.isWeaponRelatedCharm = false;
                 Effect.effectsString = [new("ModCharmEffect_EcologicalSphere")];
                 Effect.ValueByLevel = [15, 20, 25, 30];
-                Effect.ValueName = TextFile.EcologicalSphereEffect;
+                Effect.ValueName = ModText.EcologicalSphereEffect;
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//生态球
+            }); //生态球
 
-            new ModItem("CometaryHydrogenCorona").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("COMET", "GUARDIAN"), Action =>
+        public static ModItem CometaryHydrogenCorona = new ModItem("CometaryHydrogenCorona").SetDual()
+            .CustomCreateCharm(Tools.SetCategories("COMET", TextFile.Combo_Guardian), Action =>
             {
                 Charm_DashShield Effect = Action.resourcePrefab.AddComponent<Charm_DashShield>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1273,18 +1257,18 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 4;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//氢冕
+            }); //氢冕
 
-            new ModItem("CounterAttackBlade", EItemRarity.Uncommon)
-            .CreateCharm(Tools.SetCategories("SHADOW"),
+        public static ModItem CounterAttackBlade = new ModItem("CounterAttackBlade", EItemRarity.Uncommon)
+            .CreateCharm(Tools.SetCategories(TextFile.Combo_Shadow),
             [
                 Tools.SetStatusGroup("PHYSICAL_DAMAGE", 1, 2, 3, 4),
                 Tools.SetStatusGroup("EVASION", 200, 400, 600, 800),
                 Tools.SetStatusGroup("STRIKE_BACK", 50, 100, 150, 200)
-            ], false),//反击之刃
+            ], false); //反击之刃
 
-            new ModItem("ShadowWarrior").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("STURDY", "SHADOW"), Action =>
+        public static ModItem ShadowWarrior = new ModItem("ShadowWarrior").SetDual()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Sturdy, TextFile.Combo_Shadow), Action =>
             {
                 Charm_ActivelyRetaliate Effect = Action.resourcePrefab.AddComponent<Charm_ActivelyRetaliate>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1296,10 +1280,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//影武者
+            }); //影武者
 
-            new ModItem("ChaosGlyph", EItemRarity.Uncommon)
-            .CustomCreateCharm(Tools.SetCategories("ACADEMY"), Action =>
+        public static ModItem ChaosGlyph = new ModItem("ChaosGlyph", EItemRarity.Uncommon)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Academy), Action =>
             {
                 Charm_CharosMagic Effect = Action.resourcePrefab.AddComponent<Charm_CharosMagic>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1311,10 +1295,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 1;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//混沌符文
+            }); //混沌符文
 
-            new ModItem("ArcaneBookMark", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("ACADEMY"), Action =>
+        public static ModItem ArcaneBookMark = new ModItem("ArcaneBookMark", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Academy), Action =>
             {
                 Charm_MagicBookAddDamage Effect = Action.resourcePrefab.AddComponent<Charm_MagicBookAddDamage>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1322,9 +1306,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//奥术书签
+            }); //奥术书签
 
-            new ModItem("BondVessel", EItemRarity.Rare)
+        public static ModItem BondVessel = new ModItem("BondVessel", EItemRarity.Rare)
             .CustomSet(Set => Set.IsWitchItem = true)
             .CustomCreateCharm([], Action =>
             {
@@ -1334,22 +1318,22 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = false;
                 Effect.enabled = false;
-            }),//羁绊容器
+            }); //羁绊容器
 
-            new ModItem("ElectricIce").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("MAGITECH", "GLACIER"), Action =>
+        public static ModItem ElectricIce = new ModItem("ElectricIce").SetDual()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Magitech, TextFile.Combo_Glacier), Action =>
             {
                 Charm_CustomStatus Effect = Action.resourcePrefab.AddComponent<Charm_CustomStatus>();
                 Effect.isWeaponRelatedCharm = false;
                 Effect.effectsString = [new("ModCharmEffect_ElectricIce")];
                 Effect.ValueByLevel = [1];
-                Effect.ValueName = TextFile.ElectricIce;
+                Effect.ValueName = ModText.ElectricIce;
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//电冰体
+            }); //电冰体
 
-            new ModItem("EnergyRecoveryDevice", EItemRarity.Uncommon)
+        public static ModItem EnergyRecoveryDevice = new ModItem("EnergyRecoveryDevice", EItemRarity.Uncommon)
             .CustomCreateCharm([], Action =>
             {
                 Charm_RemoveArtifact Effect = Action.resourcePrefab.AddComponent<Charm_RemoveArtifact>();
@@ -1358,10 +1342,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//能量回收装置
+            }); //能量回收装置
 
-            new ModItem("CommemorativeCoin", EItemRarity.Uncommon)
-            .CustomCreateCharm(Tools.SetCategories("SAVVY"), Action =>
+        public static ModItem CommemorativeCoin = new ModItem("CommemorativeCoin", EItemRarity.Uncommon)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Savvy), Action =>
             {
                 Charm_ChangeMoney Effect = Action.resourcePrefab.AddComponent<Charm_ChangeMoney>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1369,10 +1353,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//纪念币
+            }); //纪念币
 
-            new ModItem("PotionTransactionProof").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("SAVVY", "ALCHEMY"), Action =>
+        public static ModItem PotionTransactionProof = new ModItem("PotionTransactionProof").SetDual()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Savvy, TextFile.Combo_Alchemy), Action =>
             {
                 Charm_PotionTransactionProof Effect = Action.resourcePrefab.AddComponent<Charm_PotionTransactionProof>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1380,16 +1364,16 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//药水交易凭证
+            }); //药水交易凭证
 
-            new ModItem("CounterAttackTacticsGuide").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("COMPANION", "SHADOW"), Action =>
+        public static ModItem CounterAttackTacticsGuide = new ModItem("CounterAttackTacticsGuide").SetDual()
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Companion, TextFile.Combo_Shadow), Action =>
             {
                 Charm_CustomStatus Effect = Action.resourcePrefab.AddComponent<Charm_CustomStatus>();
                 Effect.isWeaponRelatedCharm = false;
                 Effect.effectsString = [new("ModCharmEffect_CounterAttackTacticsGuide")];
                 Effect.ValueByLevel = [12, 24, 36, 48];
-                Effect.ValueName = TextFile.CompanionStrikeBack;
+                Effect.ValueName = ModText.CompanionStrikeBack;
                 Effect.Ending = "%";
                 Effect.stats = new List<StatusGroup>()
                 {
@@ -1398,9 +1382,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//反击战术指南
+            }); //反击战术指南
 
-            new ModItem("MysteryBox", EItemRarity.Common)
+        public static ModItem MysteryBox = new ModItem("MysteryBox", EItemRarity.Common)
             .CustomCreateCharm(Tools.SetCategories("FORTUNE"), Action =>
             {
                 Charm_Lottery Effect = Action.resourcePrefab.AddComponent<Charm_Lottery>();
@@ -1409,9 +1393,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//神秘盒子
+            }); //神秘盒子
 
-            new ModItem("MysteryBox_Random", EItemRarity.Uncommon)
+        public static ModItem MysteryBox_Random = new ModItem("MysteryBox_Random", EItemRarity.Uncommon)
             .CustomCreateCharm([], Action =>
             {
                 Action.activeType = EItemActiveType.Hidden;
@@ -1429,10 +1413,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = false;
                 Effect.enabled = false;
-            }),//神秘盒子(金)
+            }); //神秘盒子(金)
 
-            new ModItem("Caltrop", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("GUARDIAN"), Action =>
+        public static ModItem Caltrop = new ModItem("Caltrop", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Guardian), Action =>
             {
                 Charm_WeaponThorns Effect = Action.resourcePrefab.AddComponent<Charm_WeaponThorns>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1444,9 +1428,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//铁蒺藜
+            }); //铁蒺藜
 
-            new ModItem("Capricious", EItemRarity.Common)
+        public static ModItem Capricious = new ModItem("Capricious", EItemRarity.Common)
             .CustomCreateCharm(Tools.SetCategories("HURRICANE"), Action =>
             {
                 Charm_ModFrostiumRing Effect = Action.resourcePrefab.AddComponent<Charm_ModFrostiumRing>();
@@ -1460,15 +1444,15 @@ namespace SPMod.ModContent
                 Effect.cooldownTimer.time = 0.2f;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//变幻无常
+            }); //变幻无常
 
-            new ModItem("StrongWindAmulet", EItemRarity.Common)
+        public static ModItem StrongWindAmulet = new ModItem("StrongWindAmulet", EItemRarity.Common)
             .CreateCharm(Tools.SetCategories("HURRICANE"),
             [
                 Tools.SetStatusGroup("WIND_DAMAGE", 2, 4, 6, 8),
-            ], false),//疾风护符
+            ], false); //疾风护符
 
-            new ModItem("CyanOrb", EItemRarity.Uncommon)
+        public static ModItem CyanOrb = new ModItem("CyanOrb", EItemRarity.Uncommon)
             .CustomCreateCharm(Tools.SetCategories("HURRICANE"), Action =>
             {
                 Charm_CyanOrb Effect = Action.resourcePrefab.AddComponent<Charm_CyanOrb>();
@@ -1477,9 +1461,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 2;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//青色宝珠
+            }); //青色宝珠
 
-            new ModItem("WindVane", EItemRarity.Uncommon)
+        public static ModItem WindVane = new ModItem("WindVane", EItemRarity.Uncommon)
             .CustomCreateCharm(Tools.SetCategories("HURRICANE"), Action =>
             {
                 Charm_Burn Effect = Action.resourcePrefab.AddComponent<Charm_Burn>();
@@ -1491,9 +1475,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 2;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//风向标
+            }); //风向标
 
-            new ModItem("AtmosClock", EItemRarity.Uncommon)
+        public static ModItem AtmosClock = new ModItem("AtmosClock", EItemRarity.Uncommon)
             .CustomCreateCharm(Tools.SetCategories("HURRICANE"), Action =>
             {
                 Charm_HarmfulValue Effect = Action.resourcePrefab.AddComponent<Charm_HarmfulValue>();
@@ -1506,10 +1490,10 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 2;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//空气钟
+            }); //空气钟
 
-            new ModItem("WindJellyFish", EItemRarity.Uncommon)
-            .CustomCreateCharm(Tools.SetCategories("HURRICANE", "COMPANION"), Action =>
+        public static ModItem WindJellyFish = new ModItem("WindJellyFish", EItemRarity.Uncommon)
+            .CustomCreateCharm(Tools.SetCategories("HURRICANE", TextFile.Combo_Companion), Action =>
             {
                 Charm_SummonUnit Effect = Action.resourcePrefab.AddComponent<Charm_SummonUnit>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1562,9 +1546,9 @@ namespace SPMod.ModContent
                 .SetAnimationSprites("UnitAvatar", "JellyFish_Ice_", "JellyFish_Wind_", ("Idle", 10), ("Attack", 12), ("Airborne", 3), ("Down", 1))
                 .EndCreate();
                 Charm.unitName = new LocalizedString("ModUnit_WindJelly");
-            }),//希尔芙的灵魂粉末
+            }); //希尔芙的灵魂粉末
 
-            new ModItem("WindSail", EItemRarity.Uncommon)
+        public static ModItem WindSail = new ModItem("WindSail", EItemRarity.Uncommon)
             .CustomCreateCharm(Tools.SetCategories("HURRICANE"), Action =>
             {
                 Charm_HarmfulValue Effect = Action.resourcePrefab.AddComponent<Charm_HarmfulValue>();
@@ -1574,26 +1558,26 @@ namespace SPMod.ModContent
                 Effect.Ending = "%";
                 Effect.BaseValueByLevel = [10, 20, 30, 40, 50];
                 Effect.stats = [Tools.SetStatusGroup("WIND_DAMAGE", 1, 2, 3, 4, 5)];
-                Effect.AddValue = TextFile.WindErosionOverFlowAdd;
+                Effect.AddValue = ModText.WindErosionOverFlowAdd;
                 Effect.FindMult = 3f;
                 Effect.maxLevel = 4;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//风帆
+            }); //风帆
 
-            new ModItem("CyanScarf", EItemRarity.Rare)
+        public static ModItem CyanScarf = new ModItem("CyanScarf", EItemRarity.Rare)
             .CreateCharm(Tools.SetCategories("HURRICANE"),
             [
                 Tools.SetStatusGroup("WIND_EROSION_DAMAGE", 10, 20, 30, 40, 50),
-            ]),//青色围巾
+            ]); //青色围巾
 
-            new ModItem("WhirlWindBug", EItemRarity.Rare)
+        public static ModItem WhirlWindBug = new ModItem("WhirlWindBug", EItemRarity.Rare)
             .CreateCharm(Tools.SetCategories("HURRICANE"),
             [
                 Tools.SetStatusGroup("WIND_EROSION_MULT", 4, 8, 12, 16, 20, 24),
-            ]),//旋风虫
+            ]); //旋风虫
 
-            new ModItem("Organ", EItemRarity.Rare)
+        public static ModItem Organ = new ModItem("Organ", EItemRarity.Rare)
             .CustomCreateCharm(Tools.SetCategories("HURRICANE"), Action =>
             {
                 Charm_DebuffsPenetrationDefense Effect = Action.resourcePrefab.AddComponent<Charm_DebuffsPenetrationDefense>();
@@ -1606,24 +1590,24 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 3;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//风琴
+            }); //风琴
 
-            new ModItem("WeatherForEcast", EItemRarity.Legend)
+        public static ModItem WeatherForEcast = new ModItem("WeatherForEcast", EItemRarity.Legend)
             .CreateCharm(Tools.SetCategories("HURRICANE"),
             [
                 Tools.SetStatusGroup("WIND_DAMAGE", 2, 4, 6, 8),
                 Tools.SetStatusGroup("WIND_EROSION_COUNT", 0, 1, 1, 2),
                 Tools.SetStatusGroup("WIND_EROSION_LUCK", 15, 30, 45, 60),
-            ]),//天气预报
+            ]); //天气预报
 
-            new ModItem("Convergence").SetDual()
-            .CustomCreateCharm(Tools.SetCategories("HURRICANE", "WINDSONG"), Action =>
+        public static ModItem Convergence = new ModItem("Convergence").SetDual()
+            .CustomCreateCharm(Tools.SetCategories("HURRICANE", TextFile.Combo_Windsong), Action =>
             {
                 Charm_Convergence Effect = Action.resourcePrefab.AddComponent<Charm_Convergence>();
                 Effect.isWeaponRelatedCharm = false;
                 Effect.effectsString = [new("ModCharmEffect_Convergence")];
                 Effect.ValueByLevel = [1];
-                Effect.ValueName = TextFile.ScoreCount;
+                Effect.ValueName = ModText.ScoreCount;
                 Effect.stats = new List<StatusGroup>()
                 {
                     Tools.SetStatusGroup("ATTACK_SPEED", 4, 8, 12)
@@ -1631,25 +1615,25 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 2;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//乐谱<辐合>
+            }); //乐谱<辐合>
 
-            new ModItem("Potion_Wind", EItemRarity.Rare)
-            .CreatePotion(Tools.SetCategories("ALCHEMY"), "WIND_DAMAGE", 4)
+        public static ModItem Potion_Wind = new ModItem("Potion_Wind", EItemRarity.Rare)
+            .CreatePotion(Tools.SetCategories(TextFile.Combo_Alchemy), "WIND_DAMAGE", 4)
             .SetCustomItemEffect(Action =>
             {
                 Action.cost = ItemDatabase.FindItemById(28).cost;
                 Action.CopyPotionFX(28);
-            }),//阿依伦的吐息
+            }); //阿依伦的吐息
 
-            new ModItem("Potion_Wind2", EItemRarity.Uncommon)
-            .CreatePotion(Tools.SetCategories("ALCHEMY"), "WIND_DAMAGE", 2)
+        public static ModItem Potion_Wind2 = new ModItem("Potion_Wind2", EItemRarity.Uncommon)
+            .CreatePotion(Tools.SetCategories(TextFile.Combo_Alchemy), "WIND_DAMAGE", 2)
             .SetCustomItemEffect(Action =>
             {
                 Action.cost = ItemDatabase.FindItemById(40).cost;
                 Action.CopyPotionFX(40);
-            }),//赛松之低语
+            }); //赛松之低语
 
-            new ModItem("ElementKey", EItemRarity.Uncommon)
+        public static ModItem ElementKey = new ModItem("ElementKey", EItemRarity.Uncommon)
             .CustomCreateCharm([], Action =>
             {
                 Charm_ModKey Effect = Action.resourcePrefab.AddComponent<Charm_ModKey>();
@@ -1677,10 +1661,10 @@ namespace SPMod.ModContent
                         TrueSpriteList.Add(Use);
                 }
                 Action.resourcePrefab.GetComponent<Charm_ModKey>().ItemIcons = TrueSpriteList;
-            }),//凯尔萨德尼钥匙
+            }); //凯尔萨德尼钥匙
 
-            new ModItem("Homunculus", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("ALCHEMY"), Action =>
+        public static ModItem Homunculus = new ModItem("Homunculus", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories(TextFile.Combo_Alchemy), Action =>
             {
                 Charm_RemovePotion Effect = Action.resourcePrefab.AddComponent<Charm_RemovePotion>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1689,22 +1673,22 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 2;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//瓦格纳的玻璃瓶
+            }); //瓦格纳的玻璃瓶
 
-            new ModItem("VacuumBurst", EItemRarity.Legend)
-            .CustomCreateCharm(Tools.SetCategories("HURRICANE"), Item => VacuumBurst!.BindCharm(Item, 4, "ModCharmEffect_VacuumBurst")),//真空弹
+        public static ModItem VacuumBurst = new ModItem("VacuumBurst", EItemRarity.Legend)
+            .CustomCreateCharm(Tools.SetCategories("HURRICANE"), Item => VacuumBurstSkill!.BindCharm(Item, 4, "ModCharmEffect_VacuumBurst")); //真空弹
 
-            new ModItem("WindBlade", EItemRarity.Uncommon)
-            .CustomCreateCharm(Tools.SetCategories("HURRICANE"), Item => WindBlade!.BindCharm(Item, 4, "ModCharmEffect_WindBlade")),//风刃术
+        public static ModItem WindBlade = new ModItem("WindBlade", EItemRarity.Uncommon)
+            .CustomCreateCharm(Tools.SetCategories("HURRICANE"), Item => WindBladeSkill!.BindCharm(Item, 4, "ModCharmEffect_WindBlade")); //风刃术
 
-            new ModItem("WindyWeather", EItemRarity.Rare)
-            .CustomCreateCharm(Tools.SetCategories("HURRICANE"), Item => WindyWeather!.BindCharm(Item, 4, "ModCharmEffect_WindyWeather")),//大风天
+        public static ModItem WindyWeather = new ModItem("WindyWeather", EItemRarity.Rare)
+            .CustomCreateCharm(Tools.SetCategories("HURRICANE"), Item => WindyWeatherSkill!.BindCharm(Item, 4, "ModCharmEffect_WindyWeather")); //大风天
 
-            new ModItem("WindSword", EItemRarity.Eternal)
+        public static ModItem WindSword = new ModItem("WindSword", EItemRarity.Eternal)
             .SetCost(0)
+            .SetCannotBeReward()
             .CustomCreateCharm(Tools.SetCategories("WINDSWORD"), Action =>
             {
-                Action.cannotBeReward = true;
                 Action.cannotThrow = true;
                 Charm_WindSword Effect = Action.resourcePrefab.AddComponent<Charm_WindSword>();
                 Effect.isWeaponRelatedCharm = false;
@@ -1712,16 +1696,16 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//风之刃
+            }); //风之刃
 
-            new ModItem("CrystalShard", EItemRarity.Common)
+        public static ModItem CrystalShard = new ModItem("CrystalShard", EItemRarity.Common)
             .CreateCharm(Tools.SetCategories("WINDSWORD"),
             [
                 Tools.SetStatusGroup("WIND_DAMAGE", 3, 6),
                 Tools.SetStatusGroup("CRITICAL", 300, 600),
-            ], false),//碎魔晶
+            ], false); //碎魔晶
 
-            new ModItem("RunesAccurate", EItemRarity.Common)
+        public static ModItem RunesAccurate = new ModItem("RunesAccurate", EItemRarity.Common)
             .CustomCreateCharm(Tools.SetCategories("WINDSWORD"), Action =>
             {
                 Charm_WindSwordRune Effect = Action.resourcePrefab.AddComponent<Charm_WindSwordRune>();
@@ -1732,9 +1716,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = false;
                 Effect.enabled = false;
-            }),//符文[精准]
+            }); //符文[精准]
 
-            new ModItem("RunesSharp", EItemRarity.Uncommon)
+        public static ModItem RunesSharp = new ModItem("RunesSharp", EItemRarity.Uncommon)
             .CustomCreateCharm(Tools.SetCategories("WINDSWORD"), Action =>
             {
                 Charm_WindSwordRune Effect = Action.resourcePrefab.AddComponent<Charm_WindSwordRune>();
@@ -1745,9 +1729,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = false;
                 Effect.enabled = false;
-            }),//符文[锋利]
+            }); //符文[锋利]
 
-            new ModItem("RunesRapidly", EItemRarity.Rare)
+        public static ModItem RunesRapidly = new ModItem("RunesRapidly", EItemRarity.Rare)
             .CustomCreateCharm(Tools.SetCategories("WINDSWORD"), Action =>
             {
                 Charm_WindSwordRune Effect = Action.resourcePrefab.AddComponent<Charm_WindSwordRune>();
@@ -1758,31 +1742,31 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 0;
                 Effect.isUniqueEffect = false;
                 Effect.enabled = false;
-            }),//符文[急速]
+            }); //符文[急速]
 
-            new ModItem("SkyrendEdge", EItemRarity.Uncommon)
+        public static ModItem SkyrendEdge = new ModItem("SkyrendEdge", EItemRarity.Uncommon)
             .CreateCharm(Tools.SetCategories("WINDSWORD"),
             [
                 Tools.SetStatusGroup("WIND_SWORD_MULT", 10, 20, 30, 40, 50, 60, 70, 80),
-            ]),//裂空刃
+            ]); //裂空刃
 
-            new ModItem("WindruleHilt", EItemRarity.Rare)
+        public static ModItem WindruleHilt = new ModItem("WindruleHilt", EItemRarity.Rare)
             .CreateCharm(Tools.SetCategories("WINDSWORD"),
             [
                 Tools.SetStatusGroup("WIND_SWORD_MULT", 20, 40, 60, 80, 100, 120),
                 Tools.SetStatusGroup("WIND_SWORD_SPEED", -50, -44, -38, -32, -26, -20),
                 Tools.SetStatusGroup("WIND_SWORD_RANGE", 0, 10, 20, 30, 40, 50),
-            ]),//御风柄
+            ]); //御风柄
 
-            new ModItem("StormHeartCore", EItemRarity.Legend)
+        public static ModItem StormHeartCore = new ModItem("StormHeartCore", EItemRarity.Legend)
             .CreateCharm(Tools.SetCategories("WINDSWORD"),
             [
                 Tools.SetStatusGroup("HIGHEST_ELEMENTAL_DAMAGE", 2, 4, 4, 6, 6),
                 Tools.SetStatusGroup("CHARM_DAMAGE_BONUS", 5, 10, 10, 15, 15),
                 Tools.SetStatusGroup("WIND_SWORD_COUNT", 0, 0, 1, 1, 2),
-            ]),//飓心核
+            ]); //飓心核
 
-            new ModItem("ResonanceMagicCrystal", EItemRarity.Uncommon)
+        public static ModItem ResonanceMagicCrystal = new ModItem("ResonanceMagicCrystal", EItemRarity.Uncommon)
             .CustomCreateCharm(Tools.SetCategories("WINDSWORD"), Action =>
             {
                 Charm_ResonanceMagicCrystal Effect = Action.resourcePrefab.AddComponent<Charm_ResonanceMagicCrystal>();
@@ -1792,9 +1776,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 2;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//共振魔晶
+            }); //共振魔晶
 
-            new ModItem("EnergyStorageMagicCrystal", EItemRarity.Rare)
+        public static ModItem EnergyStorageMagicCrystal = new ModItem("EnergyStorageMagicCrystal", EItemRarity.Rare)
             .CustomCreateCharm(Tools.SetCategories("WINDSWORD"), Action =>
             {
                 Charm_EnergyStorageMagicCrystal Effect = Action.resourcePrefab.AddComponent<Charm_EnergyStorageMagicCrystal>();
@@ -1804,9 +1788,9 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 2;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//蓄能魔晶
+            }); //蓄能魔晶
 
-            new ModItem("NaturalMagicCrystal", EItemRarity.Legend)
+        public static ModItem NaturalMagicCrystal = new ModItem("NaturalMagicCrystal", EItemRarity.Legend)
             .CustomCreateCharm(Tools.SetCategories("WINDSWORD"), Action =>
             {
                 Charm_NaturalMagicCrystal Effect = Action.resourcePrefab.AddComponent<Charm_NaturalMagicCrystal>();
@@ -1816,17 +1800,106 @@ namespace SPMod.ModContent
                 Effect.maxLevel = 2;
                 Effect.isUniqueEffect = true;
                 Effect.enabled = false;
-            }),//万象魔晶
+            }); //万象魔晶
+
+        public static readonly ModItem[] ModItemEntityData =
+        [
+            BoxingGloves,
+            SwordOfKings,
+            MeteoricIronMedal,
+            MidasRing,
+            TaxTreaty,
+            WindSpriteHairWax,
+            MasterBracelet,
+            RedDogSymbolA,
+            RedDogSymbolB,
+            RedDogSymbolC,
+            CurseNail,
+            HeartofElements,
+            ShadowGuardian,
+            ScoreSymphony,
+            PureWhiteCore,
+            SolarProminence,
+            GrowthFund,
+            BumpyFate,
+            FrostyAnvil,
+            AmplifierComponent,
+            HolyGuardian,
+            Support,
+            NaptimePillow,
+            WeaknessIndicator,
+            UnityFlag,
+            ArtificialSpiritIfiel,
+            UnhallowedRitePaper,
+            DevilPact,
+            BottledLightning,
+            BluePointer,
+            EnhancedCompass,
+            SolisThunder,
+            SpearofZeus,
+            SecretCloak,
+            Caliburn,
+            Excalibur,
+            LuckyCoin,
+            AlchemistsFlask,
+            PhilosopherStone,
+            DeepSpaceObserver,
+            KeelFrgment,
+            Amber,
+            WhiteEggShell,
+            LightningBottle,
+            Valiya,
+            ShieldCrest,
+            Epaulette,
+            KatanaClash,
+            BoltHead,
+            EcologicalSphere,
+            CometaryHydrogenCorona,
+            CounterAttackBlade,
+            ShadowWarrior,
+            ChaosGlyph,
+            ArcaneBookMark,
+            BondVessel,
+            ElectricIce,
+            EnergyRecoveryDevice,
+            CommemorativeCoin,
+            PotionTransactionProof,
+            CounterAttackTacticsGuide,
+            MysteryBox,
+            MysteryBox_Random,
+            Caltrop,
+            Capricious,
+            StrongWindAmulet,
+            CyanOrb,
+            WindVane,
+            AtmosClock,
+            WindJellyFish,
+            WindSail,
+            CyanScarf,
+            WhirlWindBug,
+            Organ,
+            WeatherForEcast,
+            Convergence,
+            Potion_Wind,
+            Potion_Wind2,
+            ElementKey,
+            Homunculus,
+            VacuumBurst,
+            WindBlade,
+            WindyWeather,
+            WindSword,
+            CrystalShard,
+            RunesAccurate,
+            RunesSharp,
+            RunesRapidly,
+            SkyrendEdge,
+            WindruleHilt,
+            StormHeartCore,
+            ResonanceMagicCrystal,
+            EnergyStorageMagicCrystal,
+            NaturalMagicCrystal,
         ];
-        public static void CreateModItems()
-        {
-            foreach (ModItem Data in ModItemEntityData)
-            {
-                // “启用模组神器”关闭时不再创建模组神器；药水等非神器内容不受影响
-                if (Data.IsCharm && !ModConfig.Instance.ModifyCharm) continue;
-                Data.CreateItem();
-            }
-        }
+        // 物品创建已由工具库 ToolBoxContent.CreateItems 统一处理（带 ModConfig 过滤）。
 
         //模组弹幕
         public static readonly ModBullet WindArrow = new ModBullet("WindArrow", () =>
@@ -1941,7 +2014,7 @@ namespace SPMod.ModContent
             if (Action.bulletChildParticle != null && Action.bulletChildParticle.TryGetComponent(out ParticleSystem Particle))
             {
                 ParticleSystem.MainModule Main = Particle.main;
-                Main.startColor = EffectConstant.WindColor;
+                Main.startColor = WindColor;
             }
         })
         .SetSpeedScale(1.5f)
@@ -1981,7 +2054,7 @@ namespace SPMod.ModContent
             Entity.magicDashAngle = CastTemplate.magicDashAngle;
         }
 
-        public static readonly ModActiveSkill VacuumBurst = new ModActiveSkill("VacuumBurst", typeof(ActiveSkill_VacuumBurst))
+        public static readonly ModActiveSkill VacuumBurstSkill = new ModActiveSkill("VacuumBurst", typeof(ActiveSkill_VacuumBurst))
         .SetSkill<ActiveSkill_VacuumBurst>(Skill =>
         {
             Skill.boltBulletPrefab = VacuumBurstBullet.Template;
@@ -2010,7 +2083,7 @@ namespace SPMod.ModContent
             ApplyCastTemplate(Entity);
         });
 
-        public static readonly ModActiveSkill WindBlade = new ModActiveSkill("WindBlade", typeof(ActiveSkill_WindBlade))
+        public static readonly ModActiveSkill WindBladeSkill = new ModActiveSkill("WindBlade", typeof(ActiveSkill_WindBlade))
         .SetSkill<ActiveSkill_WindBlade>(Skill =>
         {
             Skill.boltBulletPrefab = WindBladeBullet.Template;
@@ -2039,7 +2112,7 @@ namespace SPMod.ModContent
             ApplyCastTemplate(Entity);
         });
 
-        public static readonly ModActiveSkill WindyWeather = new ModActiveSkill("WindyWeather", typeof(ActiveSkill_WindyWeather))
+        public static readonly ModActiveSkill WindyWeatherSkill = new ModActiveSkill("WindyWeather", typeof(ActiveSkill_WindyWeather))
         .SetSkill<ActiveSkill_WindyWeather>(Skill =>
         {
             Skill.damageId = "[Star's Sephiria Mod]WindyWeather";
@@ -2107,7 +2180,7 @@ namespace SPMod.ModContent
                  Data.attackDashTime = 0f;
              });
 
-        public static ModFireData WindCrossbow_Basic = ModFireData.Basic(WeaponIDs.ColossalCrossbow, 0).SetDamage(0.8f).SetElement(Wind).SetRelatedStat(TextFile.WindDamage)
+        public static ModFireData WindCrossbow_Basic = ModFireData.Basic(WeaponIDs.ColossalCrossbow, 0).SetDamage(0.8f).SetElement(Wind).SetRelatedStat(ModText.WindDamage)
             .CustomSet(Data =>
             {
                 if (Data is NewWeaponFireData_Bullet BulletData)
@@ -2115,7 +2188,7 @@ namespace SPMod.ModContent
                     BulletData.bulletPrefab = WindArrow.Template;
                 }
             });
-        public static ModFireData WindCrossbow_AirValve = ModFireData.Special(WeaponIDs.ColossalCrossbow, 0).SetDamage(4f).SetElement(Wind).SetRelatedStat(TextFile.WindDamage)
+        public static ModFireData WindCrossbow_AirValve = ModFireData.Special(WeaponIDs.ColossalCrossbow, 0).SetDamage(4f).SetElement(Wind).SetRelatedStat(ModText.WindDamage)
             .CustomSet(Data =>
             {
                 if (Data is NewWeaponFireData_Bullet BulletData)
@@ -2124,7 +2197,7 @@ namespace SPMod.ModContent
                 }
             });
 
-        public static ModFireData SpiritDraw_Basic = ModFireData.Basic(WeaponIDs.ColossalCrossbow, 0).SetDamage(1.6f).SetElement(Wind).SetRelatedStat(TextFile.WindDamage)
+        public static ModFireData SpiritDraw_Basic = ModFireData.Basic(WeaponIDs.ColossalCrossbow, 0).SetDamage(1.6f).SetElement(Wind).SetRelatedStat(ModText.WindDamage)
             .CustomSet(Data =>
             {
                 if (Data is NewWeaponFireData_Bullet BulletData)
@@ -2202,7 +2275,7 @@ namespace SPMod.ModContent
         // 模组武器
         public static List<ModWeapon> ModWeaponData =
         [
-            new ModWeapon("WindSword", WeaponIDs.WindSword, WeaponIDs.DefaultSwordandShield)
+            new ModWeapon("WindSword", ModWeaponIDs.WindSword, WeaponIDs.DefaultSwordandShield)
             .SetEnhanceFrom(WeaponIDs.DefaultSwordandShield)
             .SetSprite("Sword_Tier1", "ModWeapon_WindSword", "Weapon")
             .SetSprite("Shield_Tier1", "ModWeapon_WindSword_Shield", "Weapon")
@@ -2215,7 +2288,7 @@ namespace SPMod.ModContent
                 Effect.status =
                 [
                     new() {
-                        statId = TextFile.WindDamage,
+                        statId = ModText.WindDamage,
                         value = 5,
                         displayMultiplier = 1f,
                         displaySymbol = "",
@@ -2225,8 +2298,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("SpiralCloudBand", WeaponIDs.SpiralCloudBand, WeaponIDs.DefaultSwordandShield)
-            .SetEnhanceFrom(WeaponIDs.WindSword)
+            new ModWeapon("SpiralCloudBand", ModWeaponIDs.SpiralCloudBand, WeaponIDs.DefaultSwordandShield)
+            .SetEnhanceFrom(ModWeaponIDs.WindSword)
             .SetSprite("Sword_Tier1", "ModWeapon_SpiralCloudBand", "Weapon")
             .SetSprite("Shield_Tier1", "ModWeapon_SpiralCloudBand_Shield", "Weapon")
             .CustomCreateWeapon(Weapon =>
@@ -2238,13 +2311,13 @@ namespace SPMod.ModContent
                 Effect.status =
                 [
                     new() {
-                        statId = TextFile.WindDamage,
+                        statId = ModText.WindDamage,
                         value = 5,
                         displayMultiplier = 1f,
                         displaySymbol = "",
                     },
                     new() {
-                        statId = TextFile.CyanOrbUP,
+                        statId = ModText.CyanOrbUP,
                         value = 1,
                         displayMultiplier = 1f,
                         displaySymbol = "",
@@ -2260,8 +2333,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("WindForge", WeaponIDs.WindForge, WeaponIDs.DefaultSwordandShield)
-            .SetEnhanceFrom(WeaponIDs.WindSword)
+            new ModWeapon("WindForge", ModWeaponIDs.WindForge, WeaponIDs.DefaultSwordandShield)
+            .SetEnhanceFrom(ModWeaponIDs.WindSword)
             .SetSprite("Sword_Tier1", "ModWeapon_WindForge", "Weapon")
             .SetSprite("Shield_Tier1", "ModWeapon_WindForge_Shield", "Weapon")
             .SetSpecialAttack(0, WindSword_WindForge)
@@ -2281,7 +2354,7 @@ namespace SPMod.ModContent
                 [
                     new()
                     {
-                        statId = TextFile.WindDamage,
+                        statId = ModText.WindDamage,
                         value = 5,
                         displayMultiplier = 1f,
                         displaySymbol = "",
@@ -2306,7 +2379,7 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("WindGreatSword", WeaponIDs.WindGreatSword, WeaponIDs.TheEmberforged)
+            new ModWeapon("WindGreatSword", ModWeaponIDs.WindGreatSword, WeaponIDs.TheEmberforged)
             .SetEnhanceFrom(WeaponIDs.SteelGreatsword)
             .SetSprite("GreatSword_Fire_Minor", "ModWeapon_WindGreatSword", "Weapon")
             .SetSprite("GreatSword_Fire_Minor_Blade", "ModWeapon_WindGreatSword_1", "Weapon")
@@ -2319,7 +2392,7 @@ namespace SPMod.ModContent
                 WeaponAddon_ModAddElemental Effect = Weapon.gameObject.AddComponent<WeaponAddon_ModAddElemental>();
                 Effect.parent = Weapon;
                 Effect.DamageId = "[Star's Sephiria Mod]AdditionalWeaponDamageWind";
-                Effect.ValueName = TextFile.WindDamage;
+                Effect.ValueName = ModText.WindDamage;
                 Effect.DamageMult = 20;
                 Effect.elementalType = Wind;
                 Effect.effectText = new LocalizedString("ModWeapon_WindGreatSword_Effect");
@@ -2327,8 +2400,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("Tornado", WeaponIDs.Tornado, WeaponIDs.TheEmberforged)
-            .SetEnhanceFrom(WeaponIDs.WindGreatSword)
+            new ModWeapon("Tornado", ModWeaponIDs.Tornado, WeaponIDs.TheEmberforged)
+            .SetEnhanceFrom(ModWeaponIDs.WindGreatSword)
             .SetSprite("GreatSword_Fire_Minor", "ModWeapon_Tornado", "Weapon")
             .SetSprite("GreatSword_Fire_Minor_Blade", "ModWeapon_Tornado_1", "Weapon")
             .SetBasicAttacks(WindGreatSword_Basic.ToArray())
@@ -2347,7 +2420,7 @@ namespace SPMod.ModContent
                 WeaponAddon_ModAddElemental Effect = Weapon.gameObject.AddComponent<WeaponAddon_ModAddElemental>();
                 Effect.parent = Weapon;
                 Effect.DamageId = "[Star's Sephiria Mod]AdditionalWeaponDamageWind";
-                Effect.ValueName = TextFile.WindDamage;
+                Effect.ValueName = ModText.WindDamage;
                 Effect.DamageMult = 20;
                 Effect.elementalType = Wind;
                 Effect.effectText = new LocalizedString("ModWeapon_WindGreatSword_Effect");
@@ -2360,8 +2433,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("GaleQuell", WeaponIDs.GaleQuell, WeaponIDs.TheEmberforged)
-            .SetEnhanceFrom(WeaponIDs.WindGreatSword)
+            new ModWeapon("GaleQuell", ModWeaponIDs.GaleQuell, WeaponIDs.TheEmberforged)
+            .SetEnhanceFrom(ModWeaponIDs.WindGreatSword)
             .SetSprite("GreatSword_Fire_Minor", "ModWeapon_GaleQuell", "Weapon")
             .SetSprite("GreatSword_Fire_Minor_Blade", "ModWeapon_GaleQuell_1", "Weapon")
             .SetBasicAttacks(WindGreatSword_Basic.ToArray())
@@ -2373,7 +2446,7 @@ namespace SPMod.ModContent
                 WeaponAddon_ModAddElemental Effect = Weapon.gameObject.AddComponent<WeaponAddon_ModAddElemental>();
                 Effect.parent = Weapon;
                 Effect.DamageId = "[Star's Sephiria Mod]AdditionalWeaponDamageWind";
-                Effect.ValueName = TextFile.WindDamage;
+                Effect.ValueName = ModText.WindDamage;
                 Effect.DamageMult = 20;
                 Effect.elementalType = Wind;
                 Effect.effectText = new LocalizedString("ModWeapon_WindGreatSword_Effect");
@@ -2386,7 +2459,7 @@ namespace SPMod.ModContent
                 [
                     new()
                     {
-                        statId = TextFile.WindSwordGreatSword,
+                        statId = ModText.WindSwordGreatSword,
                         value = 1,
                         displayMultiplier = 1f,
                         displaySymbol = "",
@@ -2396,7 +2469,7 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("WindDagger", WeaponIDs.WindDagger, WeaponIDs.LightningDagger)
+            new ModWeapon("WindDagger", ModWeaponIDs.WindDagger, WeaponIDs.LightningDagger)
             .SetEnhanceFrom(WeaponIDs.Dagger)
             .SetSprite("Dagger_Tier2_Lightning", "ModWeapon_WindDagger", "Weapon")
             .SetSprite("Dagger_Tier2_Lightning_Blade", "ModWeapon_WindDagger_1", "Weapon")
@@ -2410,7 +2483,7 @@ namespace SPMod.ModContent
                 WeaponAddon_ModAddElemental Effect = Weapon.gameObject.AddComponent<WeaponAddon_ModAddElemental>();
                 Effect.parent = Weapon;
                 Effect.DamageId = "[Star's Sephiria Mod]AdditionalWeaponDamageWind";
-                Effect.ValueName = TextFile.WindDamage;
+                Effect.ValueName = ModText.WindDamage;
                 Effect.DamageMult = 40;
                 Effect.elementalType = Wind;
                 Effect.effectText = new LocalizedString("ModWeapon_WindDagger_Effect");
@@ -2418,8 +2491,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("Vortex", WeaponIDs.Vortex, WeaponIDs.LightningDagger)
-            .SetEnhanceFrom(WeaponIDs.WindDagger)
+            new ModWeapon("Vortex", ModWeaponIDs.Vortex, WeaponIDs.LightningDagger)
+            .SetEnhanceFrom(ModWeaponIDs.WindDagger)
             .SetSprite("Dagger_Tier2_Lightning", "ModWeapon_Vortex", "Weapon")
             .SetSprite("Dagger_Tier2_Lightning_Blade", "ModWeapon_Vortex_1", "Weapon")
             .SetBasicAttacks(WindDagger_Basic.ToArray())
@@ -2432,7 +2505,7 @@ namespace SPMod.ModContent
                 WeaponAddon_ModAddElemental Effect = Weapon.gameObject.AddComponent<WeaponAddon_ModAddElemental>();
                 Effect.parent = Weapon;
                 Effect.DamageId = "[Star's Sephiria Mod]AdditionalWeaponDamageWind";
-                Effect.ValueName = TextFile.WindDamage;
+                Effect.ValueName = ModText.WindDamage;
                 Effect.DamageMult = 40;
                 Effect.elementalType = Wind;
                 Effect.effectText = new LocalizedString("ModWeapon_WindDagger_Effect");
@@ -2445,8 +2518,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("VacuumBlade", WeaponIDs.VacuumBlade, WeaponIDs.LightningDagger)
-            .SetEnhanceFrom(WeaponIDs.WindDagger)
+            new ModWeapon("VacuumBlade", ModWeaponIDs.VacuumBlade, WeaponIDs.LightningDagger)
+            .SetEnhanceFrom(ModWeaponIDs.WindDagger)
             .SetSprite("Dagger_Tier2_Lightning", "ModWeapon_VacuumBlade", "Weapon")
             .SetSprite("Dagger_Tier2_Lightning_Blade", "ModWeapon_VacuumBlade_1", "Weapon")
             .SetBasicAttacks(WindDagger_Basic.ToArray())
@@ -2459,7 +2532,7 @@ namespace SPMod.ModContent
                 WeaponAddon_ModAddElemental Effect = Weapon.gameObject.AddComponent<WeaponAddon_ModAddElemental>();
                 Effect.parent = Weapon;
                 Effect.DamageId = "[Star's Sephiria Mod]AdditionalWeaponDamageWind";
-                Effect.ValueName = TextFile.WindDamage;
+                Effect.ValueName = ModText.WindDamage;
                 Effect.DamageMult = 40;
                 Effect.elementalType = Wind;
                 Effect.effectText = new LocalizedString("ModWeapon_WindDagger_Effect");
@@ -2481,8 +2554,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("Turbulence", WeaponIDs.Turbulence, WeaponIDs.LightningDagger)
-            .SetEnhanceFrom(WeaponIDs.WindDagger)
+            new ModWeapon("Turbulence", ModWeaponIDs.Turbulence, WeaponIDs.LightningDagger)
+            .SetEnhanceFrom(ModWeaponIDs.WindDagger)
             .SetSprite("Dagger_Tier2_Lightning", "ModWeapon_Turbulence", "Weapon")
             .SetSprite("Dagger_Tier2_Lightning_Blade", "ModWeapon_Turbulence_1", "Weapon")
             .SetBasicAttacks(WindDagger_Basic.ToArray())
@@ -2495,7 +2568,7 @@ namespace SPMod.ModContent
                 WeaponAddon_ModAddElemental Effect = Weapon.gameObject.AddComponent<WeaponAddon_ModAddElemental>();
                 Effect.parent = Weapon;
                 Effect.DamageId = "[Star's Sephiria Mod]AdditionalWeaponDamageWind";
-                Effect.ValueName = TextFile.WindDamage;
+                Effect.ValueName = ModText.WindDamage;
                 Effect.DamageMult = 40;
                 Effect.elementalType = Wind;
                 Effect.effectText = new LocalizedString("ModWeapon_WindDagger_Effect");
@@ -2508,7 +2581,7 @@ namespace SPMod.ModContent
                 [
                     new()
                     {
-                        statId = TextFile.WindSwordTurbulence,
+                        statId = ModText.WindSwordTurbulence,
                         value = 1,
                         displayMultiplier = 1f,
                         displaySymbol = "",
@@ -2518,7 +2591,7 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("WindCrossbow", WeaponIDs.WindCrossbow, WeaponIDs.ColossalCrossbow)
+            new ModWeapon("WindCrossbow", ModWeaponIDs.WindCrossbow, WeaponIDs.ColossalCrossbow)
             .SetEnhanceFrom(WeaponIDs.ColossalCrossbow)
             .SetSprite("Crossbow_Tier1_0", "ModWeapon_WindCrossbow_0", "Weapon")
             .SetSprite("Crossbow_Tier1_1", "ModWeapon_WindCrossbow_1", "Weapon")
@@ -2537,8 +2610,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("AirValve", WeaponIDs.AirValve, WeaponIDs.ColossalCrossbow)
-            .SetEnhanceFrom(WeaponIDs.WindCrossbow)
+            new ModWeapon("AirValve", ModWeaponIDs.AirValve, WeaponIDs.ColossalCrossbow)
+            .SetEnhanceFrom(ModWeaponIDs.WindCrossbow)
             .SetSprite("Crossbow_Tier1_0", "ModWeapon_AirValve_0", "Weapon")
             .SetSprite("Crossbow_Tier1_1", "ModWeapon_AirValve_1", "Weapon")
             .SetSprite("Crossbow_Tier1_2", "ModWeapon_AirValve_2", "Weapon")
@@ -2562,8 +2635,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("SpiritDraw", WeaponIDs.SpiritDraw, WeaponIDs.ColossalCrossbow)
-            .SetEnhanceFrom(WeaponIDs.WindCrossbow)
+            new ModWeapon("SpiritDraw", ModWeaponIDs.SpiritDraw, WeaponIDs.ColossalCrossbow)
+            .SetEnhanceFrom(ModWeaponIDs.WindCrossbow)
             .SetSprite("Crossbow_Tier1_0", "ModWeapon_SpiritDraw_0", "Weapon")
             .SetSprite("Crossbow_Tier1_1", "ModWeapon_SpiritDraw_1", "Weapon")
             .SetSprite("Crossbow_Tier1_2", "ModWeapon_SpiritDraw_2", "Weapon")
@@ -2586,7 +2659,7 @@ namespace SPMod.ModContent
                 [
                     new()
                     {
-                        statId = TextFile.WindSwordSpiritDraw,
+                        statId = ModText.WindSwordSpiritDraw,
                         value = 1,
                         displayMultiplier = 1f,
                         displaySymbol = "",
@@ -2596,7 +2669,7 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("WindKatana", WeaponIDs.WindKatana, WeaponIDs.Helbanus)
+            new ModWeapon("WindKatana", ModWeaponIDs.WindKatana, WeaponIDs.Helbanus)
             .SetEnhanceFrom(WeaponIDs.Blade)
             .SetSprite("Katana_Fire_Tier2_0", "ModWeapon_WindKatana", "Weapon")
             .SetSprite("katana_Fire_Tier2_1", "ModWeapon_WindKatana_1", "Weapon")
@@ -2615,8 +2688,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("Moment", WeaponIDs.Moment, WeaponIDs.BeastMarksSwordHou)
-            .SetEnhanceFrom(WeaponIDs.WindKatana)
+            new ModWeapon("Moment", ModWeaponIDs.Moment, WeaponIDs.BeastMarksSwordHou)
+            .SetEnhanceFrom(ModWeaponIDs.WindKatana)
             .SetSprite("katana_Sheath_Range_0", "ModWeapon_Moment", "Weapon")
             .SetSprite("katana_Sheath_Range_1", "ModWeapon_Moment_1", "Weapon")
             .SetSprite("katana_Sheath_Range_2", "ModWeapon_Moment_2", "Weapon")
@@ -2647,8 +2720,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("Kusanagi", WeaponIDs.Kusanagi, WeaponIDs.Helbanus)
-            .SetEnhanceFrom(WeaponIDs.WindKatana)
+            new ModWeapon("Kusanagi", ModWeaponIDs.Kusanagi, WeaponIDs.Helbanus)
+            .SetEnhanceFrom(ModWeaponIDs.WindKatana)
             .SetSprite("Katana_Fire_Tier2_0", "ModWeapon_Kusanagi", "Weapon")
             .SetSprite("Katana_Fire_Tier2_1", "ModWeapon_Kusanagi_1", "Weapon")
             .SetSprite("Katana_Fire_Tier2_2", "ModWeapon_Kusanagi_2", "Weapon")
@@ -2677,7 +2750,7 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("WindStaff", WeaponIDs.WindStaff, WeaponIDs.StaffOfEmbers)
+            new ModWeapon("WindStaff", ModWeaponIDs.WindStaff, WeaponIDs.StaffOfEmbers)
             .SetEnhanceFrom(WeaponIDs.Quarterstaff)
             .SetSprite("StaffFire_Tier2", "ModWeapon_WindStaff", "Weapon")
             .SetSprite("StaffFire_Tier2_In", "ModWeapon_WindStaff_1", "Weapon")
@@ -2702,8 +2775,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("Oars", WeaponIDs.Oars, WeaponIDs.StaffOfEmbers)
-            .SetEnhanceFrom(WeaponIDs.WindStaff)
+            new ModWeapon("Oars", ModWeaponIDs.Oars, WeaponIDs.StaffOfEmbers)
+            .SetEnhanceFrom(ModWeaponIDs.WindStaff)
             .SetSprite("StaffFire_Tier2", "ModWeapon_Oars", "Weapon")
             .SetSprite("StaffFire_Tier2_In", "ModWeapon_Oars_1", "Weapon")
             .SetBasicAttacks(WindStaff_Basic.ToArray())
@@ -2723,13 +2796,13 @@ namespace SPMod.ModContent
                 Effect.status =
                 [
                     new() {
-                        statId = TextFile.WindErosionOverFlowAdd,
+                        statId = ModText.WindErosionOverFlowAdd,
                         value = 20,
                         displayMultiplier = 1f,
                         displaySymbol = "",
                     },
                     new() {
-                        statId = TextFile.WindErosionOverFlowBase,
+                        statId = ModText.WindErosionOverFlowBase,
                         value = 80,
                         displayMultiplier = 1f,
                         displaySymbol = "",
@@ -2758,8 +2831,8 @@ namespace SPMod.ModContent
                 Weapon.addons = Addons.ToArray();
             }),
 
-            new ModWeapon("WindPivot", WeaponIDs.WindPivot, WeaponIDs.StaffOfEmbers)
-            .SetEnhanceFrom(WeaponIDs.WindStaff)
+            new ModWeapon("WindPivot", ModWeaponIDs.WindPivot, WeaponIDs.StaffOfEmbers)
+            .SetEnhanceFrom(ModWeaponIDs.WindStaff)
             .SetSprite("StaffFire_Tier2", "ModWeapon_WindPivot", "Weapon")
             .SetSprite("StaffFire_Tier2_In", "ModWeapon_WindPivot_1", "Weapon")
             .SetBasicAttacks(WindStaff_Basic.ToArray())
@@ -2781,19 +2854,19 @@ namespace SPMod.ModContent
                 Effect.status =
                 [
                     new() {
-                        statId = TextFile.WindSwordCount,
+                        statId = ModText.WindSwordCount,
                         value = 2,
                         displayMultiplier = 1f,
                         displaySymbol = "",
                     },
                     new() {
-                        statId = TextFile.WindPivotEffect,
+                        statId = ModText.WindPivotEffect,
                         value = 2,
                         displayMultiplier = 1f,
                         displaySymbol = "",
                     },
                     new() {
-                        statId = TextFile.WindSwordSpeed,
+                        statId = ModText.WindSwordSpeed,
                         value = -20,
                         displayMultiplier = 1f,
                         displaySymbol = "",

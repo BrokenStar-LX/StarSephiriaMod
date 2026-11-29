@@ -1,4 +1,4 @@
-﻿using SPMod.Tool;
+using SPMod.Tool;
 using UnityEngine;
 using static UnityEngine.GraphicsBuffer;
 
@@ -39,9 +39,9 @@ namespace SPMod.ModContent
         public float GetDamage(UnitAvatar avatar)
         {
             float Damage = avatar.GetCustomStatUnsafe(TextFile.DamageReduction);
-            float Mult = avatar.GetCustomStatUnsafe(TextFile.Thorns) * 0.01f;
-            float Damage2 = avatar.GetCustomStatUnsafe(TextFile.Evasion) * 0.01f;
-            float Mult2 = avatar.GetCustomStatUnsafe(TextFile.StrikeBack) * 0.01f;
+            float Mult = avatar.GetStatPercent(TextFile.Thorns);
+            float Damage2 = avatar.GetStatPercent(TextFile.Evasion);
+            float Mult2 = avatar.GetStatPercent(ModText.StrikeBack);
             return (Damage * Mult + Damage2 * Mult2) * 0.8f;
         }
 
@@ -84,7 +84,7 @@ namespace SPMod.ModContent
                     EffectInstance.ApplyStatus(true);
                     AddValue = Value;
                 }
-                Value = NetworkAvatar.GetCustomStatUnsafe(TextFile.StrikeBack) * 0.5f;
+                Value = NetworkAvatar.GetCustomStatUnsafe(ModText.StrikeBack) * 0.5f;
                 Value -= AddValue;
                 if (Value > 0)
                 {

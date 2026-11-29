@@ -31,7 +31,7 @@ namespace SPMod.ModContent
             base.OnEnabledEffect();
             if (NetworkAvatar)
             {
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.CoinToDamage, CoinToDamageByLevel.SafeRandomAccess(CurrentLevelToIdx()));
+                NetworkAvatar.AddCustomStatUnsafe(ModText.CoinToDamage, CoinToDamageByLevel.SafeRandomAccess(CurrentLevelToIdx()));
             }
         }
 
@@ -41,9 +41,9 @@ namespace SPMod.ModContent
             if (NetworkAvatar)
             {
                 int Level = LevelToIdx(oldLevel);
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.CoinToDamage, -CoinToDamageByLevel.SafeRandomAccess(Level));
+                NetworkAvatar.AddCustomStatUnsafe(ModText.CoinToDamage, -CoinToDamageByLevel.SafeRandomAccess(Level));
                 Level = LevelToIdx(newLevel);
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.CoinToDamage, CoinToDamageByLevel.SafeRandomAccess(Level));
+                NetworkAvatar.AddCustomStatUnsafe(ModText.CoinToDamage, CoinToDamageByLevel.SafeRandomAccess(Level));
             }
         }
 
@@ -52,7 +52,7 @@ namespace SPMod.ModContent
             base.OnDisabledEffect();
             if (NetworkAvatar)
             {
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.CoinToDamage, -CoinToDamageByLevel.SafeRandomAccess(CurrentLevelToIdx()));
+                NetworkAvatar.AddCustomStatUnsafe(ModText.CoinToDamage, -CoinToDamageByLevel.SafeRandomAccess(CurrentLevelToIdx()));
             }
         }
 

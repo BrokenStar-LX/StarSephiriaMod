@@ -54,14 +54,14 @@ namespace SPMod.ModContent
             if (NetworkAvatar == null) return;
             int Wanted = Mathf.FloorToInt(Energy / Mathf.Max(0.01f, EnergyPerDamage) * DamagePerEnergy);
             if (Wanted == AppliedDamageBonus) return;
-            NetworkAvatar.AddCustomStatUnsafe(TextFile.WindSwordDamage, Wanted - AppliedDamageBonus);
+            NetworkAvatar.AddCustomStatUnsafe(ModText.WindSwordDamage, Wanted - AppliedDamageBonus);
             AppliedDamageBonus = Wanted;
         }
 
         private void RemoveDamageBonus()
         {
             if (NetworkAvatar != null && AppliedDamageBonus != 0)
-                NetworkAvatar.AddCustomStatUnsafe(TextFile.WindSwordDamage, -AppliedDamageBonus);
+                NetworkAvatar.AddCustomStatUnsafe(ModText.WindSwordDamage, -AppliedDamageBonus);
             AppliedDamageBonus = 0;
         }
     }

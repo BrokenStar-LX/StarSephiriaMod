@@ -34,7 +34,7 @@ namespace SPMod
                 MaxConnectionsField?.SetValue(Server, MaxConnections);
             }
 
-            LobbyManager? Manager = UnityEngine.Object.FindFirstObjectByType<LobbyManager>();
+            LobbyManager? Manager = Object.FindFirstObjectByType<LobbyManager>();
             if (Manager != null && Manager.HasLobby && Manager.IsPlayerOwner)
             {
                 LobbyData CurrentLobby = Manager.Lobby;
@@ -97,7 +97,7 @@ namespace SPMod
             [HarmonyPostfix]
             static void RegisterClientMessages_Postfix()
             {
-                ModNetwork.RegisterClientHandlers();
+                SpModNetwork.RegisterClientHandlers();
             }
         }
 

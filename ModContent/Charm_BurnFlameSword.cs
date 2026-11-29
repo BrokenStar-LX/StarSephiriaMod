@@ -1,4 +1,4 @@
-﻿using SPMod.Tool;
+using SPMod.Tool;
 using UnityEngine;
 
 namespace SPMod.ModContent
@@ -22,8 +22,7 @@ namespace SPMod.ModContent
             if (!NetworkAvatar.IsInBattle) return;
             if (instance.IsSameElementalType(EDamageElementalType.Fire) && instance.damageType == EDamageType.ElementalEffectDamage)
             {
-                ComboEffectBase Combo = NetworkAvatar.Inventory.FindComboEffect("FLAMESWORD");
-                if (Combo != null && Combo is ComboEffect_FlameSword FlameSword)
+                if (NetworkAvatar.GetComboEffect<ComboEffect_FlameSword>(TextFile.Combo_FlameSword) is ComboEffect_FlameSword FlameSword)
                 {
                     if (avatar != null)
                     {

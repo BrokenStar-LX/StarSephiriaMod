@@ -1,4 +1,4 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using Mirror;
 using SPMod.ModContent;
 using SPMod.Tool;
@@ -14,7 +14,8 @@ using static HarmonyLib.Code;
 using static SPMod.StarSephiriaMod;
 using static SPMod.StarSephiriaPatches;
 using static SPMod.Tool.ModuleComponents;
-using static SPMod.Tool.WeaponIDs;
+using static StarToolBox.WeaponIDs;
+using static SPMod.Tool.ModWeaponIDs;
 using static UnityEngine.GraphicsBuffer;
 using static UnityEngine.UI.GridLayoutGroup;
 using Color = UnityEngine.Color;
@@ -26,7 +27,6 @@ namespace SPMod
     [HarmonyPatch]
     public static class WeaponPatch
     {
-        public static Dictionary<(UnitAvatar, int), (string, int)> DamageIdx = [];
         public static Dictionary<UnitAvatar, bool> UsePlanetShoot = [];
         public static Dictionary<UnitAvatar, bool> IceBowAttack = [];
         public static Dictionary<UnitAvatar, Timer> DraftbladeAttack = [];
@@ -66,6 +66,8 @@ namespace SPMod
         public static Dictionary<UnitAvatar, int> MarkStabilizationEffect = [];
         public static Dictionary<UnitAvatar, float> OverhangingStormCloudEffect = [];
         public static Dictionary<UnitAvatar, bool> AutoSweepSwing = [];
+        /// <summary>识破的刺剑：强化冲刺在 dashAttacks 里的下标。</summary>
+        public const int KeenEyedRapierDashIndex = 2;
         public static HashSet<UnitAvatar> KeenEyedRapierEffect = [];
         public static HashSet<UnitAvatar> KeenEyedRapierEnhancedDash = [];
         public static Dictionary<UnitAvatar, (int Count, bool Enhanced, float Expire)> SolisCinerisDash = [];
@@ -117,7 +119,7 @@ namespace SPMod
             static bool SetAnimationTrigger_ThirdHitToDual_Prefix(WeaponControllerSimple __instance, int hash)
             {
                 if (__instance.currentWeapon == null) return true;
-                if (__instance.currentWeapon.entityId != WeaponIDs.ScatteredLonging) return true;
+                if (__instance.currentWeapon.entityId != ScatteredLonging) return true;
                 if (hash != AnimHashContainer.Instance.AttackHash) return true;
                 if (!__instance.isServer) return true;
 
@@ -145,7 +147,7 @@ namespace SPMod
             [HarmonyPostfix]
             static void EquipWeapon_Postfix(WeaponControllerSimple __instance, bool fromTownObject, int weaponID, bool showFx = false)
             {
-                if (__instance.unitAvatar)
+                if (__instance.unitAvatar && ModConfig.Instance.EnableWeaponModifier)
                     WeaponType[__instance.unitAvatar.Name] = weaponID;
             }
 
@@ -156,7 +158,7 @@ namespace SPMod
                 if (__instance.unitAvatar)
                 {
                     UnitAvatar Player = __instance.unitAvatar;
-                    if (Player.IsWeapon(Negligence))
+                    if (Player.IsModWeapon(Negligence))
                     {
                         Player.blockMoveByInput = 0;
                     }
@@ -170,7 +172,7 @@ namespace SPMod
                 if (__instance.unitAvatar)
                 {
                     UnitAvatar Player = __instance.unitAvatar;
-                    if (Player.IsWeapon(Negligence))
+                    if (Player.IsModWeapon(Negligence))
                     {
                         Player.blockMoveByInput = 0;
                     }
@@ -184,7 +186,7 @@ namespace SPMod
                 if (!NetworkServer.active || __instance.unitAvatar == null || __instance.currentWeapon == null) return;
                 if (__instance.currentWeapon.entityId != KeenEyedRapier) return;
                 if (!WeaponSimple_SwordAndShield_Patches.IsReleasingEnhancedDash(__instance.unitAvatar)) return;
-                idx = EffectConstant.KeenEyedRapierDashIndex;
+                idx = WeaponPatch.KeenEyedRapierDashIndex;
             }
 
             [HarmonyPatch("UserCode_RpcEndAttackAnimation")]
@@ -215,63 +217,10 @@ namespace SPMod
 
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 int Id = __instance.Networkowner.currentWeapon.NetworkentityId;
-                WeaponType[Player.Name] = Id;
+                if (ModConfig.Instance.EnableWeaponModifier)
+                    WeaponType[Player.Name] = Id;
                 __instance.Networkowner.animator.speed = 1f;
                 InitializeModEffect(__instance);
-            }
-
-            [HarmonyPatch("GetRelatedStatMultiplier")]
-            [HarmonyPrefix]
-            static bool GetRelatedStatMultiplier_Prefix(UnitAvatar owner, EDamageElementalType elementalType, string relatedStatFormula, ref EDamageElementalType result, ref float __result)
-            {
-                if (string.IsNullOrEmpty(relatedStatFormula))
-                {
-                    result = elementalType;
-                    switch (elementalType)
-                    {
-                        case EDamageElementalType.Physical:
-                            __result = owner.GetCustomStatUnsafe(TextFile.PhysicalDamage);
-                            break;
-                        case EDamageElementalType.Fire:
-                            __result = owner.GetCustomStatUnsafe(TextFile.FireDamage);
-                            break;
-                        case EDamageElementalType.Ice:
-                            __result = owner.GetCustomStatUnsafe(TextFile.IceDamage);
-                            break;
-                        case EDamageElementalType.Lightning:
-                            __result = owner.GetCustomStatUnsafe(TextFile.LightningDamage);
-                            break;
-                        default:
-                            __result = elementalType == EffectConstant.Wind ? owner.GetCustomStatUnsafe(TextFile.WindDamage) : 1f;
-                            break;
-                    }
-                    return false;
-                }
-                if (EffectConstant.BaseStatusToElemental.TryGetValue(relatedStatFormula, out EDamageElementalType BaseElemental))
-                {
-                    result = BaseElemental;
-                    __result = owner.GetCustomStatUnsafe(relatedStatFormula);
-                    return false;
-                }
-                if (relatedStatFormula == "HIGHEST" || relatedStatFormula.StartsWith("HIGHEST/", StringComparison.Ordinal))
-                {
-                    result = Tools.GetHighestDamageElemental(owner, out _, out int MaxValue);
-                    __result = MaxValue;
-                    return false;
-                }
-                if (relatedStatFormula == "AVERAGEALL" || relatedStatFormula.StartsWith("AVERAGEALL/", StringComparison.Ordinal))
-                {
-                    result = elementalType;
-                    __result = Tools.BaseStatToAverage(owner);
-                    return false;
-                }
-                if (relatedStatFormula == "CHAOS_HIGHEST" || relatedStatFormula.StartsWith("CHAOS_HIGHEST/", StringComparison.Ordinal))
-                {
-                    result = EDamageElementalType.Chaos;
-                    __result = Tools.BaseStatToMax(owner);
-                    return false;
-                }
-                return true;
             }
 
             [HarmonyPatch("GetBasicAttack")]
@@ -279,22 +228,13 @@ namespace SPMod
             static void GetBasicAttack_Postfix(WeaponSimple __instance, int idx, ref NewWeaponFireData __result)
             {
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return;
-                DamageIdx[(__instance.Networkowner.unitAvatar, __instance.entityId)] = ("Basic", idx);
 
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (__instance.entityId == Twin && Player.IsWeapon(Twin))
+                if (__instance.entityId == Twin && Player.IsModWeapon(Twin))
                 {
                     __result.attackDashSpeed = 0f;
                     __result.attackDashTime = 0f;
                 }//双子
-            }
-
-            [HarmonyPatch("GetSpecialAttack")]
-            [HarmonyPostfix]
-            static void GetSpecialAttack_Postfix(WeaponSimple __instance, int idx, ref NewWeaponFireData __result)
-            {
-                if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return;
-                DamageIdx[(__instance.Networkowner.unitAvatar, __instance.entityId)] = ("Special", idx);
             }
 
             [HarmonyPatch("GetDashAttack")]
@@ -303,7 +243,6 @@ namespace SPMod
             {
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return;
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                DamageIdx[(Player, __instance.entityId)] = ("Dash", idx);
                 if (__instance.entityId == SolisCineris && Player != null)
                 {
                     if (SolisCinerisDash.TryGetValue(Player, out var Dash) && Time.time <= Dash.Expire)
@@ -322,12 +261,12 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player == null) return;
 
-                if (__instance.entityId == Compliance && Player.IsWeapon(Compliance))
+                if (__instance.entityId == Compliance && Player.IsModWeapon(Compliance))
                 {
                     if (projectile.forceFinalCombo)
                         __instance.owner?.OnSpecialAttack?.Invoke(victim, damage, projectile);
                 }
-                if (Player.IsWeapon(FrostboundGreatsword, EternalFrostGreatsword, GreatswordOfExorcism))
+                if (Player.IsModWeapon(FrostboundGreatsword, EternalFrostGreatsword, GreatswordOfExorcism))
                 {
                     if (victim is UnitAvatar Target)
                         Target.ApplyDebuff(CombatManager.Instance.frostbiteDebuffPrefab, Player);
@@ -342,11 +281,11 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player == null) return;
 
-                if (__instance.entityId == WanderingAshes && Player.IsWeapon(WanderingAshes))
+                if (__instance.entityId == WanderingAshes && Player.IsModWeapon(WanderingAshes))
                 {
                     __instance.owner?.OnBasicAttack?.Invoke(victim, damage, projectile);
                 }
-                if (__instance.entityId == Rapier2 && Player.IsWeapon(Rapier2))
+                if (__instance.entityId == Rapier2 && Player.IsModWeapon(Rapier2))
                 {
                     __instance.owner?.OnBasicAttack?.Invoke(victim, damage, projectile);
                 }//刺剑
@@ -360,18 +299,18 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player == null) return;
 
-                if (__instance.entityId == FamedSwordMuramasa && Player.IsWeapon(FamedSwordMuramasa))
+                if (__instance.entityId == FamedSwordMuramasa && Player.IsModWeapon(FamedSwordMuramasa))
                 {
                     __instance.owner?.OnBasicAttack?.Invoke(victim, damage, projectile);
                 }//妖刀村正
-                if (__instance.entityId == StoneSword && Player.IsWeapon(StoneSword))
+                if (__instance.entityId == StoneSword && Player.IsModWeapon(StoneSword))
                 {
                     if (victim is UnitAvatar Target)
                     {
                         ShootStoneSwordPro(Player, Target);
                     }
                 }//岩石之剑
-                if (__instance.entityId == BlazingHelbanus && Player.IsWeapon(BlazingHelbanus))
+                if (__instance.entityId == BlazingHelbanus && Player.IsModWeapon(BlazingHelbanus))
                 {
                     if (victim is UnitAvatar Target)
                     {
@@ -399,17 +338,17 @@ namespace SPMod
                         }
                     }
                 }//赫尔巴努斯
-                if (__instance.entityId == LightningGreatSwordE3G && Player.IsWeapon(LightningGreatSwordE3G))
+                if (__instance.entityId == LightningGreatSwordE3G && Player.IsModWeapon(LightningGreatSwordE3G))
                 {
                     if (victim is UnitAvatar Target)
                     {
                         float Mult = Player.GetSpecialAttackMultiplier();
-                        Mult *= 1f + Player.GetCustomStatUnsafe(TextFile.FinalWeaponDamage) * 0.01f;
+                        Mult *= Player.GetStatMultiplier(TextFile.FinalWeaponDamage);
                         int Count = Math.Max(1, Player.GetCustomStatUnsafe(TextFile.DarkCloudMultishot));
                         ModCloudAttack.Add(new CloudAttackData(Player, Target, 0.8f * Mult, 0.24f / Count, 4 * Count));
                     }
                 }//乌云大剑
-                if (__instance.entityId == TheBarnacle && Player.IsWeaponUseNet(TheBarnacle))
+                if (__instance.entityId == TheBarnacle && Player.IsModWeaponUseNet(TheBarnacle))
                 {
                     if (!TheBarnacleEffect.ContainsKey(Player))
                         TheBarnacleEffect[Player] = 1;
@@ -418,17 +357,17 @@ namespace SPMod
                         TheBarnacleEffect[Player] += 1;
                     }
                 }//藤壶
-                if (__instance.entityId == ScaleOfTheAstralSea && Player.IsWeaponUseNet(ScaleOfTheAstralSea))
+                if (__instance.entityId == ScaleOfTheAstralSea && Player.IsModWeaponUseNet(ScaleOfTheAstralSea))
                 {
-                    if(Player.GetCustomStatUnsafe(TextFile.ScaleOfTheAstralSeaEffect) < 10)
-                        Player.AddCustomStatUnsafe(TextFile.ScaleOfTheAstralSeaEffect, 1);
+                    if(Player.GetCustomStatUnsafe(ModText.ScaleOfTheAstralSeaEffect) < 10)
+                        Player.AddCustomStatUnsafe(ModText.ScaleOfTheAstralSeaEffect, 1);
                 }//圣海碎片
-                if (__instance.entityId == BlindingSilence && Player.IsWeaponUseNet(BlindingSilence))
+                if (__instance.entityId == BlindingSilence && Player.IsModWeaponUseNet(BlindingSilence))
                 {
                     if (victim is UnitAvatar Target)
                         Target.ApplyDebuff(CombatManager.Instance.electricDebuffPrefab, Player);
                 }//耀目的寂静
-                if (__instance.entityId == YuisShortDagger && Player.IsWeapon(YuisShortDagger))
+                if (__instance.entityId == YuisShortDagger && Player.IsModWeapon(YuisShortDagger))
                 {
                     if (YuisShortDaggerEffect.TryGetValue(Player, out var YSDEffect))
                     {
@@ -446,9 +385,9 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player == null) return;
 
-                if (ModConfig.Instance.DebugLoggingWeapon)
-                    StarSephiriaMod.LogInfoWeapon($"武器：{__instance.entityId} 普通攻击段数：{idx}");
-                if (Player.IsWeapon(ScatteredLonging))
+                if (ToolBoxConfig.Instance.DebugWeapon)
+                    LogInfoWeapon($"武器：{__instance.entityId} 普通攻击段数：{idx}");
+                if (Player.IsModWeapon(ScatteredLonging))
                 {
                     if (idx == 3 || idx == 4)
                     {
@@ -456,12 +395,12 @@ namespace SPMod
                         projectile.forceFinalCombo = true;
                     }
                 }//散落眷恋
-                if (Player.IsWeapon(SwiftRegret, ExplosiveDevice))
+                if (Player.IsModWeapon(SwiftRegret, ExplosiveDevice))
                 {
                     idx = __instance.finalComboIdx;
                     projectile.forceFinalCombo = true;
                 }//短暂自责 爆炸装置
-                if (Player.IsWeapon(BoneGearblade, CreakingSpine, BloodlettingGearblade))
+                if (Player.IsModWeapon(BoneGearblade, CreakingSpine, BloodlettingGearblade))
                 {
                     if (idx == 2 || idx == 4)
                     {
@@ -469,7 +408,7 @@ namespace SPMod
                         projectile.forceFinalCombo = true;
                     }
                 }//骨剑
-                if (__instance.entityId == BreakplateBlade && Player.IsWeapon(BreakplateBlade))
+                if (__instance.entityId == BreakplateBlade && Player.IsModWeapon(BreakplateBlade))
                 {
                     if (idx == 2 && __instance.finalComboIdx == 3)
                     {
@@ -477,18 +416,18 @@ namespace SPMod
                         projectile.forceFinalCombo = true;
                     }
                 }//破甲刀
-                if (__instance.entityId == Compliance && Player.IsWeapon(Compliance))
+                if (__instance.entityId == Compliance && Player.IsModWeapon(Compliance))
                 {
                     if (idx == __instance.finalComboIdx)
                     {
                         SweepInvincinle(__instance, Player);
                     }
                 }//顺从的姿态
-                if (__instance.entityId == Malaspina && Player.IsWeapon(Malaspina))
+                if (__instance.entityId == Malaspina && Player.IsModWeapon(Malaspina))
                 {
                     __instance.Networkowner.OnSpecialAttackSwing?.Invoke(idx);
                 }//马拉斯皮纳
-                if (__instance.entityId == AbsoluteEnvy && Player.IsWeapon(AbsoluteEnvy))
+                if (__instance.entityId == AbsoluteEnvy && Player.IsModWeapon(AbsoluteEnvy))
                 {
                     if (idx >= 2)
                     {
@@ -506,11 +445,11 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player == null) return;
 
-                if (__instance.entityId == Rapier2 && Player.IsWeapon(Rapier2))
+                if (__instance.entityId == Rapier2 && Player.IsModWeapon(Rapier2))
                 {
                     __instance.owner?.OnBeginAttackAnimation?.Invoke(0);
                 }//刺剑
-                if (__instance.entityId == KeenEyedRapier && Player.IsWeapon(KeenEyedRapier))
+                if (__instance.entityId == KeenEyedRapier && Player.IsModWeapon(KeenEyedRapier))
                 {
                     if (KeenEyedRapierEnhancedDash.Remove(Player))
                     {
@@ -530,9 +469,9 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player == null) return true;
 
-                if (__instance.entityId == MarkStabilization && Player.IsWeapon(MarkStabilization))
+                if (__instance.entityId == MarkStabilization && Player.IsModWeapon(MarkStabilization))
                 {
-                    float Mult = 1f + Player.GetCustomStatUnsafe(TextFile.WeaponRange) * 0.01f;
+                    float Mult = Player.GetStatMultiplier(TextFile.WeaponRange);
                     position += __instance.Networkowner.attackDirection.normalized * 3f * Mult;
                 }
                 return true;
@@ -547,11 +486,11 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player == null) return true;
 
-                if (__instance.entityId == Heidi && Player.IsWeapon(Heidi))
+                if (__instance.entityId == Heidi && Player.IsModWeapon(Heidi))
                 {
                     if (HeidiDashAttack.TryGetValue(Player, out int Count) && Count > 6)
                     {
-                        float Scale = 1f + Player.GetCustomStat(TextFile.WeaponRange) * 0.01f;
+                        float Scale = Player.GetStatMultiplier(TextFile.WeaponRange);
                         NewWeaponFireData dashAttack = __instance.GetDashAttack(idx);
                         position += new Vector3(0f, __instance.Networkowner.shoulder.Position.y, 0f);
                         dashAttack.CreateSwingFx(true, __instance.Networkowner.transform, position, eulerAngles, Scale + 0.5f, __instance.Networkowner.isOwned ? 1 : 0, 0f);
@@ -567,7 +506,7 @@ namespace SPMod
             if (Tools.GetPro("OinkShamanStoningBullet", out var Pro))
             {
                 float Damage = 40 + Player.GetCustomStatUnsafe(TextFile.DamageReduction) * 1.5f;
-                Damage *= 1f + Player.GetCustomStatUnsafe(TextFile.MPSkillDamage) * 0.01f;
+                Damage *= Player.GetStatMultiplier(TextFile.MPSkillDamage);
                 Damage *= Player.GetSpecialAttackMultiplier(IncludeWeaponDamage: true);
                 Damage *= Mult;
                 Vector3 Pos = Target.transform.position;
@@ -578,33 +517,6 @@ namespace SPMod
         [HarmonyPatch(typeof(WeaponSimple_Dagger))]
         public static class WeaponSimple_Dagger_Patches
         {
-            public static FieldInfo? daggerBarField = AccessTools.Field(typeof(WeaponSimple_Dagger), "daggerBar");
-            public static MethodInfo? AddFuryMethod = AccessTools.Method(typeof(WeaponSimple_Dagger), "AddFury");
-            public static MethodInfo? CreateFuryChargedParticleMethod = AccessTools.Method(typeof(WeaponSimple_Dagger), "CreateFuryChargedParticle");
-            public static MethodInfo? TargetFuryChargedMessage_EvasionMethod = AccessTools.Method(typeof(WeaponSimple_Dagger), "TargetFuryChargedMessage_Evasion");
-            public static Dictionary<int, Color> DaggerFuryColor = [];
-
-            static void ModAddFurey(WeaponSimple_Dagger Dagger, int Stack, Color color)
-            {
-                if (Dagger == null || Dagger.Networkowner == null || Dagger.Networkowner.unitAvatar == null) return;
-                DaggerFuryColor[Dagger.entityId] = color;
-                if (AddFuryMethod != null && CreateFuryChargedParticleMethod != null && TargetFuryChargedMessage_EvasionMethod != null)
-                {
-                    AddFuryMethod.Invoke(Dagger, [1]);
-                    Dagger.furyDisableTimer.SetTimer(0f);
-                    Dagger.Networkowner.unitAvatar.CreateEffectHUD("IMMERSION", "DaggerImmersion");
-                    Dagger.NetworkevasionFuryCounting = false;
-                    if (Dagger.connectionToClient == null)
-                    {
-                        CreateFuryChargedParticleMethod.Invoke(Dagger, [color]);
-                    }
-                    else
-                    {
-                        TargetFuryChargedMessage_EvasionMethod.Invoke(Dagger, [Dagger.connectionToClient]);
-                    }
-                }
-            }
-
             [HarmonyPatch("Update")]
             [HarmonyPostfix]
             static void Update_Postfix(WeaponSimple_Dagger __instance)
@@ -614,53 +526,52 @@ namespace SPMod
                     if (!__instance.Networkowner || !__instance.Networkowner.isOwned) return;
                     if (__instance.entityId == TomeOfMimicry)
                     {
-                        UpdateDaggerGauge(__instance, TomeOfMimicryEffect,
+                        DaggerGauge.UpdateDaggerGauge(__instance, TomeOfMimicryEffect,
                             Target => TomeOfMimicryMaxTime.GetValueOrDefault(Target, 3f),
                             Target => Target.GetSpecialAttackMultiplier());
                     }
                     if (__instance.entityId == OverhangingStormCloud)
                     {
-                        UpdateDaggerGauge(__instance, OverhangingStormCloudEffect,
+                        DaggerGauge.UpdateDaggerGauge(__instance, OverhangingStormCloudEffect,
                             Target => 3.2f,
-                            GetStormCloudSpeed);
+                            Tools.GetStormCloudSpeed);
                     }
                     return;
                 }
 
                 if (__instance.Networkowner.unitAvatar == null) return;
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (Player.IsWeaponUseNet(TomeOfMimicry) && __instance.entityId == TomeOfMimicry)
+                if (Player.IsModWeaponUseNet(TomeOfMimicry) && __instance.entityId == TomeOfMimicry)
                 {
-                    UpdateDaggerGauge(__instance, TomeOfMimicryEffect,
+                    DaggerGauge.UpdateDaggerGauge(__instance, TomeOfMimicryEffect,
                         Target => TomeOfMimicryMaxTime.GetValueOrDefault(Target, 3f),
                         Target => Target.GetSpecialAttackMultiplier(),
                         Target =>
                         {
-                            ModAddFurey(__instance, 1, EffectConstant.MagicColor);
+                            DaggerGauge.ModAddFurey(__instance, 1, MagicColor);
                             Target.HealMp(10);
                         });
                 }//模仿之书
-                if (__instance.entityId == SolisImber && Player.IsWeapon(SolisImber))
+                if (__instance.entityId == SolisImber && Player.IsModWeapon(SolisImber))
                 {
                     if (__instance.currentFury <= 0)
                     {
                         if (Player.Inventory && !SolisImberEffect.ContainsKey(Player))
                         {
-                            ComboEffectBase Combo = Player.Inventory.FindComboEffect("FLAMESWORD");
-                            if (Combo != null && Combo is ComboEffect_FlameSword FlameSword)
+                            if (Player.GetComboEffect<ComboEffect_FlameSword>(TextFile.Combo_FlameSword) is ComboEffect_FlameSword FlameSword)
                             {
                                 int Max = FlameSword.maxSword + Player.GetCustomStatUnsafe(TextFile.FlameSwordMax);
                                 if (FlameSword.NetworkcurrentSword >= Max)
                                 {
                                     __instance.furyDisableTimer.time = 999999f;
-                                    ModAddFurey(__instance, 1, EffectConstant.FireColor);
+                                    DaggerGauge.ModAddFurey(__instance, 1, FireColor);
                                     SolisImberEffect[Player] = new Timer(3.6f);
                                 }
                             }
                         }
                     }
                 }//索利斯·因贝尔
-                if (Player.IsWeaponUseNet(LightningsWrath) && __instance.entityId == LightningsWrath)
+                if (Player.IsModWeaponUseNet(LightningsWrath) && __instance.entityId == LightningsWrath)
                 {
                     if (LightningsWrathEffect.TryGetValue(Player, out int Value))
                     {
@@ -669,61 +580,18 @@ namespace SPMod
                             if (__instance.currentFury <= 0 && !LightningsWrathTime.ContainsKey(Player))
                             {
                                 LightningsWrathTime[Player] = new Timer(5f);
-                                ModAddFurey(__instance, 1, EffectConstant.LightningColor);
+                                DaggerGauge.ModAddFurey(__instance, 1, LightningColor);
                             }
                         }
                     }
                 }//雷电之怒
-                if (Player.IsWeaponUseNet(OverhangingStormCloud) && __instance.entityId == OverhangingStormCloud)
+                if (Player.IsModWeaponUseNet(OverhangingStormCloud) && __instance.entityId == OverhangingStormCloud)
                 {
-                    UpdateDaggerGauge(__instance, OverhangingStormCloudEffect,
+                    DaggerGauge.UpdateDaggerGauge(__instance, OverhangingStormCloudEffect,
                         Target => 3.2f,
-                        GetStormCloudSpeed,
-                        Target => ModAddFurey(__instance, 1, EffectConstant.LightningColor));
+                        Tools.GetStormCloudSpeed,
+                        Target => DaggerGauge.ModAddFurey(__instance, 1, LightningColor));
                 }//笼罩的阴云
-            }
-
-            static float GetStormCloudSpeed(UnitAvatar Player)
-            {
-                float Mult = 1f + Player.GetCustomStatUnsafe(TextFile.DarkCloudSpeed) * 0.01f;
-                float AtkMult = Player.GetCustomStatUnsafe(TextFile.DarkCloudAtkSpeedBonus) * 0.01f;
-                return Mult + Player.GetCustomStatUnsafe(TextFile.AttackSpeed) * 0.01f * AtkMult;
-            }
-
-            static void UpdateDaggerGauge(WeaponSimple_Dagger __instance, Dictionary<UnitAvatar, float> Effect, Func<UnitAvatar, float> GetMaxTime, Func<UnitAvatar, float> GetSpeed, Action<UnitAvatar>? OnFull = null)
-            {
-                if (!__instance.Networkowner) return;
-                UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (Player == null) return;
-
-                Effect.TryGetValue(Player, out float Progress);
-                float MaxTime = Mathf.Max(0.01f, GetMaxTime(Player));
-                if (__instance.currentFury > 0)
-                {
-                    Progress = 0f;
-                }
-                else if (Progress < MaxTime)
-                {
-                    Progress = Mathf.Min(MaxTime, Progress + Time.deltaTime * GetSpeed(Player));
-                }
-                else if (OnFull != null)
-                {
-                    OnFull(Player);
-                    Progress = 0f;
-                }
-                Effect[Player] = Progress;
-                UpdateOwnedDaggerBar(__instance, Progress, MaxTime);
-            }
-
-            static void UpdateOwnedDaggerBar(WeaponSimple_Dagger __instance, float Progress, float MaxTime)
-            {
-                if (!__instance.isClient || daggerBarField == null) return;
-                if (!__instance.Networkowner || !__instance.Networkowner.isOwned) return;
-
-                UI_DaggerBar daggerBar = (UI_DaggerBar)daggerBarField.GetValue(__instance);
-                if (!daggerBar) return;
-                daggerBar.immersionRatio = __instance.currentFury > 0 ? 1f : Mathf.Clamp01(Progress / MaxTime);
-                daggerBar.transform.position = __instance.Networkowner.transform.position;
             }
 
             [HarmonyPatch("HandleParry")]
@@ -732,31 +600,31 @@ namespace SPMod
             {
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return true;
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (Player.IsWeapon(UnboundImmersion, TomeOfMimicry, HeatedBlade, Drífa, OverhangingStormCloud))
+                if (Player.IsModWeapon(UnboundImmersion, TomeOfMimicry, HeatedBlade, Drífa, OverhangingStormCloud))
                 {
                     return false;
                 }
-                if (Player.IsWeapon(PaleSmile))
+                if (Player.IsModWeapon(PaleSmile))
                 {
                     Player.AddShield(10, "PaleSmileShield");
                 }//白色微笑
-                if (Player.IsWeapon(LightlessBlade))
+                if (Player.IsModWeapon(LightlessBlade))
                 {
                     if (damage.origin is UnitAvatar Target)
                     {
                         if (Target == Player) return false;
 
                         string Id = "[Star's Sephiria Mod]ShadowThorns";
-                        float EffectDamage = Player.GetCustomStatUnsafe(TextFile.DamageReduction) * Player.GetCustomStatUnsafe(TextFile.Thorns) * 0.01f;
-                        EffectDamage *= Player.GetCustomStatUnsafe(TextFile.PhysicalDamage) * 0.01f;
+                        float EffectDamage = Player.GetCustomStatUnsafe(TextFile.DamageReduction) * Player.GetStatPercent(TextFile.Thorns);
+                        EffectDamage *= Player.GetStatPercent(TextFile.PhysicalDamage);
                         EffectDamage *= Player.GetSpecialAttackMultiplier(IncludeWeaponDamage: true);
-                        EffectDamage *= 1f + Player.GetCustomStatUnsafe(TextFile.DamageReduction) * 0.01f / 2f;
+                        EffectDamage *= 1f + Player.GetStatPercent(TextFile.DamageReduction) / 2f;
                         if (EffectDamage > 0)
                         {
                             var Dam = DamageInstance.GetDamage(Player, Id, Target.transform.position, 4294967295L, EffectDamage, EDamageType.Slice, EDamageFromType.DirectAttack, Vector2.zero, 0, 0f);
                             Target.ApplyDamage(Dam);
                             ModFxPool.Spawn("ShadowThornsFx", Target.transform.position, Player.isOwned ? 1 : 0);
-                            ModNetwork.SendWeaponFx(Player.netId, Target.transform.position, ModNetwork.WeaponFxShadowThorns);
+                            ModNetwork.SendWeaponFx(Player.netId, Target.transform.position, SpModFxEvents.WeaponFxShadowThorns);
                         }
                     }
                     return false;
@@ -770,9 +638,9 @@ namespace SPMod
             {
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return;
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (Player.IsWeapon(JadeVestige, UnboundImmersion, WeaponIDs.FierceHumming))
+                if (Player.IsModWeapon(JadeVestige, UnboundImmersion, FierceHumming))
                 {
-                    ModAddFurey(__instance, 1, new Color(0.176f, 1f, 0.616f, 1f));
+                    DaggerGauge.ModAddFurey(__instance, 1, new Color(0.176f, 1f, 0.616f, 1f));
                 }
             }
 
@@ -811,23 +679,23 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (arg3.swingId == "FURY")
                 {
-                    if (Player.IsWeaponUseNet(LightningsWrath))
+                    if (Player.IsModWeaponUseNet(LightningsWrath))
                     {
                         if (LightningsWrathEffect.TryGetValue(Player, out int Value) && Value >= 40)
                         {
-                            float UseTime = (2f + Player.GetCustomStatUnsafe(TextFile.DebuffDuration) * 0.01f * 0.4f);
+                            float UseTime = (2f + Player.GetStatPercent(TextFile.DebuffDuration) * 0.4f);
                             LightningsWrathEffect2[Player] = new Timer(UseTime);
                             __instance.Networkowner.StartParryInvincible(UseTime);
                             Player.CreateEffectHUD("ThunderBeast", "LightningsWrath_ThunderBeast");
                             LightningsWrathEffect[Player] = 0;
                         }
                     }
-                    if (Player.IsWeaponUseNet(OverhangingStormCloud))
+                    if (Player.IsModWeaponUseNet(OverhangingStormCloud))
                     {
                         int Count = 4;
-                        float Mult = 1f + Player.GetCustomStatUnsafe(TextFile.DarkCloudSpeed) * 0.01f;
-                        float AtkMult = Player.GetCustomStatUnsafe(TextFile.DarkCloudAtkSpeedBonus) * 0.01f;
-                        Mult += Player.GetCustomStatUnsafe(TextFile.AttackSpeed) * 0.01f * AtkMult;
+                        float Mult = Player.GetStatMultiplier(TextFile.DarkCloudSpeed);
+                        float AtkMult = Player.GetStatPercent(TextFile.DarkCloudAtkSpeedBonus);
+                        Mult += Player.GetStatPercent(TextFile.AttackSpeed) * AtkMult;
                         while (Mult >= 20f)
                         {
                             Count += 1;
@@ -843,7 +711,7 @@ namespace SPMod
             [HarmonyPrefix]
             static void CreateFuryChargedParticle_Prefix(WeaponSimple_Dagger __instance, ref Color color)
             {
-                if (DaggerFuryColor.TryGetValue(__instance.entityId, out Color Value))
+                if (DaggerGauge.DaggerFuryColor.TryGetValue(__instance.entityId, out Color Value))
                 {
                     color = Value;
                 }
@@ -855,7 +723,7 @@ namespace SPMod
             {
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return;
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (Player.IsWeapon(HeatedBlade))
+                if (Player.IsModWeapon(HeatedBlade))
                 {
                     int OrigMana = 3;
                     float Mana = OrigMana * (1f - (Player.GetCustomStatUnsafe(TextFile.SpecialAttackCostReduction) / 100f));
@@ -904,10 +772,10 @@ namespace SPMod
             public static int GetOriginalSwordCount(UnitAvatar? Player)
             {
                 if (Player == null) return 0;
-                if (Player.GetCustomStatUnsafe(TextFile.WindSwordGreatSword) > 0) return 1;
+                if (Player.GetCustomStatUnsafe(ModText.WindSwordGreatSword) > 0) return 1;
                 Charm_WindSword? Sword = Player.FindPlayerCharm<Charm_WindSword>();
                 if (Sword == null) return 0;
-                return Mathf.Max(1, Sword.AttackCount + Player.GetCustomStatUnsafe(TextFile.WindSwordCount));
+                return Mathf.Max(1, Sword.AttackCount + Player.GetCustomStatUnsafe(ModText.WindSwordCount));
             }
 
             public static void SetDivineStrike(WeaponSimple_Katana Katana, bool Active)
@@ -927,7 +795,7 @@ namespace SPMod
                 Charm_WindSword? WindSword = Owner.FindPlayerCharm<Charm_WindSword>();
                 if (WindSword == null || RemovedCount < 1) return true;
 
-                int WindDamage = Owner.GetCustomStatUnsafe(TextFile.WindDamage);
+                int WindDamage = Owner.GetCustomStatUnsafe(ModText.WindDamage);
                 float Mult = Damage / WindDamage;
                 Damage = WindDamage * 1.32f / FireData.damageMultiplier;
                 Damage += Charm_Basic.CalculateDamage(WindSword) * RemovedCount * Mult;
@@ -1000,7 +868,7 @@ namespace SPMod
                         float Speed = 1f;
                         if (__instance.NetworkisBladeSheathed)
                         {
-                            float Mult = Player.GetCustomStatUnsafe(TextFile.AttackSpeed) + Player.GetCustomStatUnsafe(TextFile.WindSwordSpeed);
+                            float Mult = Player.GetCustomStatUnsafe(TextFile.AttackSpeed) + Player.GetCustomStatUnsafe(ModText.WindSwordSpeed);
                             Speed = 1f + Mult * 0.01f;
                         }
                         if (__instance.Networkowner.animator.speed != Speed)
@@ -1011,7 +879,7 @@ namespace SPMod
                             FinishKusanagiExit(__instance);
                         }
                     }//天丛云剑
-                    if (__instance.entityId == FamedSwordMuramasa && Player.IsWeapon(FamedSwordMuramasa))
+                    if (__instance.entityId == FamedSwordMuramasa && Player.IsModWeapon(FamedSwordMuramasa))
                     {
                         float Orig = 0.75f;
                         float AttackSpeed = Player.GetCustomStatUnsafe(TextFile.AttackSpeed);
@@ -1019,7 +887,7 @@ namespace SPMod
                         float FinalSheathTime = Orig / Mult;
                         __instance.sheathAttackTime = FinalSheathTime / 1.7f;
                     }//村正
-                    if (__instance.entityId == LightningFlash && Player.IsWeapon(LightningFlash))
+                    if (__instance.entityId == LightningFlash && Player.IsModWeapon(LightningFlash))
                     {
                         if (LightningFlashBuff.TryGetValue(Player, out int Value) && Value > 0)
                         {
@@ -1034,7 +902,7 @@ namespace SPMod
                             Player.SetEffectHUDValue("KatanaElectricCharge", __instance.electricChargeStackCount.ToString());
                         }
                     }//电光一闪
-                    if (__instance.entityId == BlazingHelbanus && Player.IsWeapon(BlazingHelbanus))
+                    if (__instance.entityId == BlazingHelbanus && Player.IsModWeapon(BlazingHelbanus))
                     {
                         var TimerRef = sheathAttackTimerRef;
                         if (TimerRef == null)
@@ -1055,7 +923,7 @@ namespace SPMod
                             BlazingHelbanusSpeed[Player] = false;
                         }
                     }//赫尔巴努斯
-                    if (__instance.entityId == YuisShortDagger && Player.IsWeaponUseNet(YuisShortDagger))
+                    if (__instance.entityId == YuisShortDagger && Player.IsModWeaponUseNet(YuisShortDagger))
                     {
                         if (!YuisShortDaggerMagic.ContainsKey(Player))
                         {
@@ -1064,7 +932,7 @@ namespace SPMod
                         }
                         else if (YuisShortDaggerMagic[Player] < 100)
                         {
-                            float Mult = 1f + Player.GetCustomStatUnsafe(TextFile.CooldownRecoverySpeed) * 0.01f;
+                            float Mult = Player.GetStatMultiplier(TextFile.CooldownRecoverySpeed);
                             if (Player.TryGetComponent<SkillController>(out SkillController skillController))
                             {
                                 Charm_Magic? lastUsedMagic = skillController.GetLastUsedMagic();
@@ -1072,7 +940,7 @@ namespace SPMod
                             }
                             YuisShortDaggerTime[Player] += Time.deltaTime * Mult;
                             float TimeCd = 0.25f;
-                            TimeCd *= 1f - Player.GetCustomStatUnsafe(TextFile.MagicCooldownReduction) * 0.01f;
+                            TimeCd *= Player.MagicCooldownMultiplier();
                             if (YuisShortDaggerTime[Player] > TimeCd)
                             {
                                 YuisShortDaggerMagic[Player] += 1;
@@ -1080,7 +948,7 @@ namespace SPMod
                             }
                         }
                     }//优衣的短匕首
-                    if (__instance.entityId == BreakplateBlade && Player.IsWeapon(BreakplateBlade))
+                    if (__instance.entityId == BreakplateBlade && Player.IsModWeapon(BreakplateBlade))
                     {
                         var HardeningRef = hardeningTimerRef;
                         if (HardeningRef == null)
@@ -1091,13 +959,13 @@ namespace SPMod
                         float hardeningTimer = HardeningRef(__instance);
                         if (!__instance.isBladeSheathed)
                         {
-                            hardeningTimer += Time.deltaTime * Player.GetCustomStatUnsafe(TextFile.AttackSpeed) * 0.01f;
+                            hardeningTimer += Time.deltaTime * Player.GetStatPercent(TextFile.AttackSpeed);
                             HardeningRef(__instance) = hardeningTimer;
                             __instance.Networkowner.animator.speed = 1f;
                         }
                         else
                         {
-                            __instance.Networkowner.animator.speed = 1f + Player.GetCustomStatUnsafe(TextFile.AttackSpeed) * 0.01f;
+                            __instance.Networkowner.animator.speed = Player.GetStatMultiplier(TextFile.AttackSpeed);
                         }
                     }//破甲刀
                 }
@@ -1209,15 +1077,15 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player != null)
                 {
-                    if (__instance.entityId == FamedSwordMuramasa && Player.IsWeapon(FamedSwordMuramasa))
+                    if (__instance.entityId == FamedSwordMuramasa && Player.IsModWeapon(FamedSwordMuramasa))
                     {
                         __instance.owner?.OnBeginAttackAnimation?.Invoke(0);
                     }//村正
-                    if (__instance.entityId == CeruleanCloudSwordArges && Player.IsWeapon(CeruleanCloudSwordArges))
+                    if (__instance.entityId == CeruleanCloudSwordArges && Player.IsModWeapon(CeruleanCloudSwordArges))
                     {
                         float Mult = 5;
-                        float Atk = Player.GetCustomStatUnsafe(TextFile.DarkCloudAtkSpeedBonus) * 0.01f;
-                        Mult *= 1f + Player.GetCustomStatUnsafe(TextFile.DarkCloudSpeed) * 0.01f;
+                        float Atk = Player.GetStatPercent(TextFile.DarkCloudAtkSpeedBonus);
+                        Mult *= Player.GetStatMultiplier(TextFile.DarkCloudSpeed);
                         Mult *= 1f + Player.GetCustomStatUnsafe(TextFile.AttackSpeed) * Atk * 0.01f;
                         __instance.cloudSlashDamagePercentPerStack = (int)Mult;
                     }//苍云刀
@@ -1232,7 +1100,7 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player != null)
                 {
-                    if (__instance.entityId == CeruleanCloudSwordArges && Player.IsWeapon(CeruleanCloudSwordArges))
+                    if (__instance.entityId == CeruleanCloudSwordArges && Player.IsModWeapon(CeruleanCloudSwordArges))
                     {
                         int Stack = Mathf.Clamp(__instance.residualLightningStack, 0, __instance.residualLightningStackMax);
                         __instance.Networkowner.StartFuryInvincible(0.175f + Stack * 0.0125f);
@@ -1248,7 +1116,7 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player != null)
                 {
-                    if (__instance.entityId == CeruleanCloudSwordArges && Player.IsWeapon(CeruleanCloudSwordArges))
+                    if (__instance.entityId == CeruleanCloudSwordArges && Player.IsModWeapon(CeruleanCloudSwordArges))
                     {
                         SetResidualLightningStackMethod?.Invoke(__instance, [0]);
                     }//苍云刀
@@ -1268,7 +1136,7 @@ namespace SPMod
             static void StartQuickDraw_Postfix(WeaponSimple_Katana __instance)
             {
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return;
-                if (__instance.entityId != WeaponIDs.Moment) return;
+                if (__instance.entityId != Moment) return;
 
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player == null) return;
@@ -1416,7 +1284,7 @@ namespace SPMod
                 if (!ModConfig.Instance.EnableWeaponModifier) return true;
 
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (__instance.entityId == Heidi && Player.IsWeapon(Heidi))
+                if (__instance.entityId == Heidi && Player.IsModWeapon(Heidi))
                 {
                     if (HeidiDashAttack.TryGetValue(Player, out int Count) && Count > 6)
                     {
@@ -1489,10 +1357,10 @@ namespace SPMod
                 Vector3 Vec = (Vector3)Player.CurrentLookingPosition - CalculateBulletSpawnPosition(__instance);
                 Bullet Pro = Bullet.Pool.Spawn(__instance.magicBladePrefab, Pos, true, EDamageFromType.Magic, __instance.magicBladeDamageId, Damage * DamageMult, 1, 1f, Player,
                     Player.GetHostileFactionLayers(EDamageFromType.None), Player.TopdownActor.CenterYPos, Pos, Pos + Vec.normalized * 10f, null, null, 0f, EDamageElementalType.Chaos, true);
-                Pro.additionalCriticalChancePercent += Player.GetCustomStatUnsafe(TextFile.MagicCritical) * 0.01f;
+                Pro.additionalCriticalChancePercent += Player.GetStatPercent(TextFile.MagicCritical);
                 Pro.additionalCriticalDamageRate += Player.GetCustomStatUnsafe(TextFile.MagicCriticalDamageBonus);
                 Pro.useChaosDamageColor = true;
-                Pro.chaosDamageColor = EffectConstant.MagicColor;
+                Pro.chaosDamageColor = MagicColor;
                 Pro.SetDamage(Damage);
                 UnitAvatar Target = PlayerInputController.SearchTargetNearestPoint(Player, Player.CurrentLookingPosition, 10f);
                 if (Target != null) Pro.SetHomingTarget(Target);
@@ -1502,8 +1370,8 @@ namespace SPMod
             {
                 int BaseDamage = Tools.BaseStatToAverage(Player);
                 float ManaDamageMult = 1f + Player.MaxMp * 0.01f;
-                float MagicMult = 1f + Player.GetCustomStat(ECustomStat.MagicDamageBonus) * 0.01f;
-                float MPMult = 1f + Player.GetCustomStatUnsafe(TextFile.MPSkillDamage) * 0.01f;
+                float MagicMult = Player.GetStatMultiplier(ECustomStat.MagicDamageBonus);
+                float MPMult = Player.GetStatMultiplier(TextFile.MPSkillDamage);
                 float totalDamage = BaseDamage * ManaDamageMult * MagicMult * MPMult;
                 return totalDamage;
             }
@@ -1530,12 +1398,12 @@ namespace SPMod
             static bool JudgeAllElementalStateOnServer_Prefix(WeaponSimple_SwordAndShield __instance)
             {
                 if (!NetworkServer.active || !__instance.isAllElementalEnabled) return true;
-                if (__instance.entityId != WeaponIDs.PrismaticMagic) return true;
+                if (__instance.entityId != PrismaticMagic) return true;
 
                 UnitAvatar? Player = __instance.Networkowner?.unitAvatar;
                 if (Player == null) return true;
 
-                int Wind = Player.GetCustomStatUnsafe(TextFile.WindDamage);
+                int Wind = Player.GetCustomStatUnsafe(ModText.WindDamage);
                 int Max = Tools.BaseStatToMax(Player);
                 if (Wind != Max) return true;
 
@@ -1551,7 +1419,7 @@ namespace SPMod
             {
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return;
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (__instance.entityId == SolisMissio && Player.IsWeapon(SolisMissio))
+                if (__instance.entityId == SolisMissio && Player.IsModWeapon(SolisMissio))
                 {
                     __instance.isSolisMissioEnabled = false;
                     if (Player.isGuardEnabled)
@@ -1565,8 +1433,7 @@ namespace SPMod
                             {
                                 if (Player.Inventory)
                                 {
-                                    ComboEffectBase Combo = Player.Inventory.FindComboEffect("FLAMESWORD");
-                                    if (Combo != null && Combo is ComboEffect_FlameSword FlameSword)
+                                    if (Player.GetComboEffect<ComboEffect_FlameSword>(TextFile.Combo_FlameSword) is ComboEffect_FlameSword FlameSword)
                                     {
                                         Vector3 TargetPos = Player.CurrentLookingPosition;
                                         int Count = 1 + Player.GetCustomStatUnsafe(TextFile.FlameSwordAdditionalAttack);
@@ -1577,17 +1444,17 @@ namespace SPMod
                                         }
                                     }
                                 }
-                                float Value = 0.3f / (1f + Player.GetCustomStatUnsafe(TextFile.AttackSpeed) * 0.01f);
+                                float Value = 0.3f / (Player.GetStatMultiplier(TextFile.AttackSpeed));
                                 ThrowSwordTime[Player] -= Value;
                             }
                         }
                     }
                 }
-                if (Player.IsWeaponUseNet(GuardiansReturn) && __instance.entityId == GuardiansReturn)
+                if (Player.IsModWeaponUseNet(GuardiansReturn) && __instance.entityId == GuardiansReturn)
                 {
                     __instance.isSweepAvailable = false;
                 }
-                if (__instance.entityId == GardenofNeedleIce && Player.IsWeapon(GardenofNeedleIce))
+                if (__instance.entityId == GardenofNeedleIce && Player.IsModWeapon(GardenofNeedleIce))
                 {
                     if (GardenofNeedleIceBullet == null)
                     {
@@ -1598,8 +1465,8 @@ namespace SPMod
                     else
                     {
                         float NewTime = 6f;
-                        NewTime /= 1f + Player.GetCustomStatUnsafe(TextFile.CooldownRecoverySpeed) * 0.01f;
-                        NewTime *= 1f - Player.GetCustomStatUnsafe(TextFile.MagicCooldownReduction) * 0.01f;
+                        NewTime /= Player.GetStatMultiplier(TextFile.CooldownRecoverySpeed);
+                        NewTime *= Player.MagicCooldownMultiplier();
                         if (GardenofNeedleIceEffect.TryGetValue(Player, out Timer EffectTime))
                         {
                             if (!Player.IsInBattle) EffectTime.AddTimer(Time.deltaTime);
@@ -1610,8 +1477,8 @@ namespace SPMod
                                 Vector3 Vec = __instance.owner.aimedPositionClientside - Player.transform.position;
                                 string DamageId = "[Star's Sephiria Mod]GardenofNeedleIce";
                                 float Damage = Player.GetCustomStatUnsafe(TextFile.IceDamage) * 2f;
-                                Damage *= 1f + Player.GetCustomStatUnsafe(TextFile.MagicDamageBonus) * 0.01f;
-                                Damage *= 1f + Player.GetCustomStatUnsafe(TextFile.MPSkillDamage) * 0.01f;
+                                Damage *= Player.GetStatMultiplier(TextFile.MagicDamageBonus);
+                                Damage *= Player.GetStatMultiplier(TextFile.MPSkillDamage);
                                 int ShootStack = 4;
                                 if (Player.TryGetComponent<SkillController>(out SkillController Skill))
                                 {
@@ -1628,7 +1495,7 @@ namespace SPMod
                         else GardenofNeedleIceEffect[Player] = new Timer(NewTime);
                     }
                 }
-                if (__instance.entityId == GrippingFear && Player.IsWeapon(GrippingFear))
+                if (__instance.entityId == GrippingFear && Player.IsModWeapon(GrippingFear))
                 {
                     if (!Player.IsInBattle)
                     {
@@ -1649,7 +1516,7 @@ namespace SPMod
             {
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return;
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (__instance.entityId == TheIndomitable && Player.IsWeapon(TheIndomitable))
+                if (__instance.entityId == TheIndomitable && Player.IsModWeapon(TheIndomitable))
                 {
                     __instance.Networkowner.animator.speed = 1.25f;
                 }
@@ -1663,7 +1530,7 @@ namespace SPMod
                 UnitAvatar Player = __instance.owner.unitAvatar;
                 if (Player != null)
                 {
-                    if (__instance.entityId == GrippingFear && Player.IsWeapon(GrippingFear))
+                    if (__instance.entityId == GrippingFear && Player.IsModWeapon(GrippingFear))
                     {
                         if (__instance.chargedSweep_New_Stack >= 10)
                             projectile.additionalDamagePercent += 100;
@@ -1679,7 +1546,7 @@ namespace SPMod
                 UnitAvatar Player = __instance.owner.unitAvatar;
                 if (Player != null)
                 {
-                    if (__instance.entityId == GrippingFear && Player.IsWeapon(GrippingFear))
+                    if (__instance.entityId == GrippingFear && Player.IsModWeapon(GrippingFear))
                     {
                         if (perfectGuard)
                         {
@@ -1690,7 +1557,7 @@ namespace SPMod
                             __instance.Networkowner.unitAvatar.SetEffectHUDValue(HudName + "_CHARGEDSWEEP", __instance.chargedSweep_New_Stack.ToString());
                         }
                     }
-                    if (__instance.entityId == FlameEaterHaetae && Player.IsWeapon(FlameEaterHaetae))
+                    if (__instance.entityId == FlameEaterHaetae && Player.IsModWeapon(FlameEaterHaetae))
                     {
                         if (obj.origin is UnitAvatar Target)
                         {
@@ -1699,7 +1566,7 @@ namespace SPMod
                                 Target.ApplyDebuff(CombatManager.Instance.burnDebuffPrefab, Player);
                         }
                     }
-                    if (__instance.entityId == StoneSword && Player.IsWeapon(StoneSword))
+                    if (__instance.entityId == StoneSword && Player.IsModWeapon(StoneSword))
                     {
                         if (obj.origin is UnitAvatar Target)
                         {
@@ -1740,7 +1607,7 @@ namespace SPMod
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return true;
                 if (!ModConfig.Instance.EnableWeaponModifier) return true;
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (__instance.entityId == BlindingSilence && Player.IsWeapon(BlindingSilence))
+                if (__instance.entityId == BlindingSilence && Player.IsModWeapon(BlindingSilence))
                 {
                     WeaponControllerSimple Controller = __instance.Networkowner;
                     if (Controller.animator.GetBool(AnimHashContainer.Instance.GuardHash))
@@ -1769,13 +1636,13 @@ namespace SPMod
                 if (Controller.GetAnimationBool(AnimHashContainer.Instance.GuardHash)) return true;
                 UnitAvatar Player = Controller.unitAvatar;
                 // Remove 同时完成“是否有强化”的检查和消耗
-                if (!WeaponPatch.KeenEyedRapierEffect.Remove(Player)) return true;
+                if (!KeenEyedRapierEffect.Remove(Player)) return true;
 
                 ReleaseDashAttack(Player);
                 return false;
             }
 
-            /// <summary>强化冲刺在 dashAttacks 里的下标见 EffectConstant.KeenEyedRapierDashIndex。</summary>
+            /// <summary>强化冲刺在 dashAttacks 里的下标见 WeaponPatch.KeenEyedRapierDashIndex。</summary>
             public static bool IsReleasingEnhancedDash(UnitAvatar Player) => KeenEyedRapierEnhancedDash.Contains(Player);
 
             public static void ReleaseDashAttack(UnitAvatar Player)
@@ -1812,11 +1679,11 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player != null)
                 {
-                    if (__instance.entityId == EquippedwithGuidanceModule && Player.IsWeapon(EquippedwithGuidanceModule))
+                    if (__instance.entityId == EquippedwithGuidanceModule && Player.IsModWeapon(EquippedwithGuidanceModule))
                     {
                         __instance.miniDroneAddDamagePercentPerMP = 1f;
                     }//配备制导模块
-                    if (__instance.entityId == Twin && Player.IsWeapon(Twin))
+                    if (__instance.entityId == Twin && Player.IsModWeapon(Twin))
                     {
                         __instance.decreaseSpeed = 0f;
                         if (__instance.isReloading)
@@ -1828,15 +1695,15 @@ namespace SPMod
                             }
                         }
                     }//双子
-                    if (__instance.entityId == RapidFireDevice && Player.IsWeapon(RapidFireDevice))
+                    if (__instance.entityId == RapidFireDevice && Player.IsModWeapon(RapidFireDevice))
                     {
                         __instance.Networkowner.animator.speed = 1.2f;
                     }//连发装置
-                    if (__instance.entityId == RapidFreezeCrystal && Player.IsWeapon(RapidFreezeCrystal))
+                    if (__instance.entityId == RapidFreezeCrystal && Player.IsModWeapon(RapidFreezeCrystal))
                     {
                         __instance.infiniteAmmoDuringBuff = true;
                     }//速冻结晶
-                    if (__instance.entityId == SolisIubar && Player.IsWeapon(SolisIubar))
+                    if (__instance.entityId == SolisIubar && Player.IsModWeapon(SolisIubar))
                     {
                         if (SolisIubarEffect.TryGetValue(Player, out int Value) && Value > 0)
                         {
@@ -1844,7 +1711,7 @@ namespace SPMod
                             SolisIubarEffect[Player] -= 1;
                         }
                     }//索利斯·尤巴尔
-                    if (__instance.entityId == Minigun && Player.IsWeapon(Minigun))
+                    if (__instance.entityId == Minigun && Player.IsModWeapon(Minigun))
                     {
                         __instance.Networkowner.animator.speed = 1.1f;
                     }//迷你机枪
@@ -1861,7 +1728,7 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player != null)
                 {
-                    if (Tools.CostumeSkinUse(Player.Name, "Skeleton_3"))
+                    if (ModTools.CostumeSkinUse(Player.Name, "Skeleton_3"))
                     {
                         if (__instance.isReloading) __instance.NetworkisReloading = false;
                         __instance.NetworkammoInCurrentMagazine = __instance.currentMagazineCapacity;
@@ -1870,7 +1737,7 @@ namespace SPMod
                             if (T.isInDungeon > 0)
                                 __instance.decreaseSpeed = 0.1f;
                     }
-                    if (__instance.entityId == CloudGatherer && Player.IsWeapon(CloudGatherer))
+                    if (__instance.entityId == CloudGatherer && Player.IsModWeapon(CloudGatherer))
                     {
                         CloudGathererEffect[Player] = false;
                         if (__instance.ammoInCurrentMagazine == 2 || __instance.ammoInCurrentMagazine == 4)
@@ -1893,12 +1760,11 @@ namespace SPMod
                     Bullet? Bullet = projectile as Bullet;
                     if (Bullet != null)
                     {
-                        if (Player.IsWeapon(CloudGatherer) && Bullet.turnOnChainLightning)
+                        if (Player.IsModWeapon(CloudGatherer) && Bullet.turnOnChainLightning)
                         {
                             if (Player.Inventory)
                             {
-                                ComboEffectBase Combo = Player.Inventory.FindComboEffect("DARKCLOUD");
-                                if (Combo is ComboEffect_DarkCloud Dark)
+                                if (Player.GetComboEffect<ComboEffect_DarkCloud>(TextFile.Combo_DarkCloud) is ComboEffect_DarkCloud Dark)
                                 {
                                     if (victim is UnitAvatar Target)
                                     {
@@ -1922,7 +1788,7 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player != null && projectile)
                 {
-                    if (__instance.entityId == WeaponIDs.AirValve && __instance.isServer && victim != null)
+                    if (__instance.entityId == AirValve && __instance.isServer && victim != null)
                     {
                         AirValveZone.Trigger(__instance, Player, projectile.transform.position);
                     }
@@ -1991,11 +1857,11 @@ namespace SPMod
             {
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return;
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (__instance.entityId == RapidFireDevice && Player.IsWeapon(RapidFireDevice))
+                if (__instance.entityId == RapidFireDevice && Player.IsModWeapon(RapidFireDevice))
                 {
                     if (__instance.NetworkammoInCurrentMagazine > 0) __result = 1;
                 }
-                if (__instance.entityId == Twin && Player.IsWeapon(Twin))
+                if (__instance.entityId == Twin && Player.IsModWeapon(Twin))
                 {
                     float Mult = Player.GetMoveSpeedMultiplier() - 1f;
                     __result *= 1f - Math.Clamp(Mult, 0f, 1f);
@@ -2029,7 +1895,7 @@ namespace SPMod
                             __instance.Networkowner.unitAvatar.SetEffectHUDValue("AmmoCompressed", compressedAmmoCount.ToString());
                             __instance.NetworkremainingMagazineCount = 1;
                             Vector3 Pos = Player.transform.position + (Vector3)UnityEngine.Random.insideUnitCircle;
-                            UIManager.Pool.Spawn<UI_DamageParticle>(Pos).SetDamage(compressedAmmoCount.ToString() + "!", EffectConstant.WeaponColor2);
+                            UIManager.Pool.Spawn<UI_DamageParticle>(Pos).SetDamage(compressedAmmoCount.ToString() + "!", WeaponColor2);
                             __instance.Networkowner.unitAvatar.CreateEffectHUD("AMMO_COMPRESSED_ENHANCED", "AmmoCompressedEnhanced");
                             return false;
                         }
@@ -2055,7 +1921,7 @@ namespace SPMod
                         return true;
                     }
                     Vector3 Pos = Player.transform.position + (Vector3)UnityEngine.Random.insideUnitCircle;
-                    UIManager.Pool.Spawn<UI_DamageParticle>(Pos).SetDamage("No Charge!", EffectConstant.LightningColor);
+                    UIManager.Pool.Spawn<UI_DamageParticle>(Pos).SetDamage("No Charge!", LightningColor);
                     return false;
                 }
                 return true;
@@ -2087,7 +1953,7 @@ namespace SPMod
 
         private static void SweepInvincinle(WeaponSimple Weapon, UnitAvatar Player)
         {
-            if (Player.GetCustomStatUnsafe(TextFile.InvincinleSpiceialAttack) > 0)
+            if (Player.GetCustomStatUnsafe(ModText.InvincinleSpiceialAttack) > 0)
             {
                 if (!InvincibleSpecialAttackCD.ContainsKey(Player))
                 {
@@ -2132,10 +1998,10 @@ namespace SPMod
                 {
                     return false;
                 }
-                if (__instance.sweepSwing && !Player.IsWeapon(Compliance))
+                if (__instance.sweepSwing && !Player.IsModWeapon(Compliance))
                 {
                     float SpAtSpeed = Time.deltaTime;
-                    SpAtSpeed *= (1f + Player.GetCustomStatUnsafe(TextFile.SpecialAttackChargeSpeed) * 0.01f);
+                    SpAtSpeed *= (Player.GetStatMultiplier(TextFile.SpecialAttackChargeSpeed));
                     if (__instance.longCharge && !ModConfig.Instance.EnableWeaponModifier)
                     {
                         SpAtSpeed *= 0.6f;
@@ -2150,7 +2016,7 @@ namespace SPMod
                     }
                     if (!sweepRequest && __instance.entityId == Negligence)
                     {
-                        __instance.Networkowner.animator.speed = 1f + Player.GetCustomStatUnsafe(TextFile.AttackSpeed) * 0.01f;
+                        __instance.Networkowner.animator.speed = Player.GetStatMultiplier(TextFile.AttackSpeed);
                         __instance.Networkowner.animator.speed *= 2.25f;
                         __instance.Networkowner.SetAnimationBool(AnimHashContainer.Instance.IsChargingHash, true);
                     }
@@ -2164,15 +2030,14 @@ namespace SPMod
                         }
                     }
                     __instance.Networkowner.NetworkchargingRatioForUI = sweepTimer.Ratio;
-                    if (__instance.entityId == SolisCineris && Player.IsWeapon(SolisCineris))
+                    if (__instance.entityId == SolisCineris && Player.IsModWeapon(SolisCineris))
                     {
                         if (!SolisCinerisRegen.TryGetValue(Player, out float RegenTime)) RegenTime = 0f;
                         RegenTime += Time.deltaTime * (1f + 0.01f * Player.GetCustomStatUnsafe(TextFile.FlameSwordMax));
                         if (RegenTime >= 0.25f)
                         {
                             RegenTime -= 0.25f;
-                            ComboEffectBase? Combo = Player.Inventory?.FindComboEffect("FLAMESWORD");
-                            if (Combo is ComboEffect_FlameSword FlameSword && !FlameSword.IsMax())
+                            if (Player.GetComboEffect<ComboEffect_FlameSword>(TextFile.Combo_FlameSword) is ComboEffect_FlameSword FlameSword && !FlameSword.IsMax())
                                 FlameSword.AddSword(1);
                         }
                         SolisCinerisRegen[Player] = RegenTime;
@@ -2201,7 +2066,7 @@ namespace SPMod
                         Player.DestroyEffectHUD("GreatswordTransformed");
                     }
                 }
-                if (Player.IsWeapon(Minimalism, TheSecond, BlackIronHalberd))
+                if (Player.IsModWeapon(Minimalism, TheSecond, BlackIronHalberd))
                 {
                     __instance.outsideBonus = false;
                     __instance.doubleWhirlwind = false;
@@ -2249,7 +2114,7 @@ namespace SPMod
                 if (!NetworkServer.active || dashAttack <= 0) return true;
 
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (Player == null || !Player.IsWeapon(Minimalism, TheSecond, BlackIronHalberd)) return true;
+                if (Player == null || !Player.IsModWeapon(Minimalism, TheSecond, BlackIronHalberd)) return true;
                 if (__instance.blockDashAttack || __instance.sweepSwing) return true;
                 if (Player.parryInvincibleApplied > 0) return true;
 
@@ -2355,7 +2220,7 @@ namespace SPMod
                 if (!NetworkServer.active || !__instance.Networkowner) return true;
 
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (Player == null || __instance.entityId != SolisCineris || !Player.IsWeapon(SolisCineris)) return true;
+                if (Player == null || __instance.entityId != SolisCineris || !Player.IsModWeapon(SolisCineris)) return true;
 
                 bool Charged = sweepRequestRef != null && sweepRequestRef(__instance);
                 __instance.Networkowner.SetAnimationBool(AnimHashContainer.Instance.IsChargingHash, false);
@@ -2371,8 +2236,7 @@ namespace SPMod
                 int Count = 0;
                 if (Player.Inventory != null)
                 {
-                    ComboEffectBase? Combo = Player.Inventory.FindComboEffect("FLAMESWORD");
-                    if (Combo is ComboEffect_FlameSword FlameSword)
+                    if (Player.GetComboEffect<ComboEffect_FlameSword>(TextFile.Combo_FlameSword) is ComboEffect_FlameSword FlameSword)
                     {
                         Count = Math.Max(0, FlameSword.NetworkcurrentSword - 5);
                         if (Count > 0) FlameSword.UseSword(Count);
@@ -2431,7 +2295,7 @@ namespace SPMod
                     projectile.additionalCriticalChancePercent -= 50f;
                     projectile.additionalCriticalDamageRate += 50 + Player.GetCustomStatUnsafe(TextFile.CriticalDamageBonus);
                 }
-                if (__instance.entityId == Negligence && Player.IsWeapon(Negligence))
+                if (__instance.entityId == Negligence && Player.IsModWeapon(Negligence))
                 {
                     if (AutoSweepSwing.TryGetValue(Player, out bool falg) && falg)
                     {
@@ -2497,9 +2361,9 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 WeaponControllerSimple Contorller = __instance.Networkowner;
 
-                if (__instance.entityId == ScaleOfTheAstralSea && Player.IsWeaponUseNet(ScaleOfTheAstralSea))
+                if (__instance.entityId == ScaleOfTheAstralSea && Player.IsModWeaponUseNet(ScaleOfTheAstralSea))
                 {
-                    if (Player.GetCustomStatUnsafe(TextFile.ScaleOfTheAstralSeaEffect) > 0)
+                    if (Player.GetCustomStatUnsafe(ModText.ScaleOfTheAstralSeaEffect) > 0)
                         __instance.NetworkcanCrystalExplosion = true;
                     else
                         __instance.NetworkcanCrystalExplosion = false;
@@ -2530,7 +2394,7 @@ namespace SPMod
                     }
                     Contorller.SetAnimationBool(AnimHashContainer.Instance.RollingAttackHash, __instance.isNormalAttackRollingTurnedOn);
 
-                    if (__instance.entityId == StaffOfGreatMight && Player.IsWeapon(StaffOfGreatMight))
+                    if (__instance.entityId == StaffOfGreatMight && Player.IsModWeapon(StaffOfGreatMight))
                     {
                         if (!isRollingProtectionCooldown)
                         {
@@ -2540,7 +2404,7 @@ namespace SPMod
                             float ShieldValue = Player.GetCustomStatUnsafe("DAMAGEREDUCTION") * Player.GetCustomStatUnsafe("STAFFROLLINGPROTECTION") / 100f;
                             if (ModConfig.Instance.EnableWeaponModifier)
                             {
-                                float TimeMult = 1f / (1f + Player.GetCustomStatUnsafe("DAMAGEREDUCTION") * 0.01f);
+                                float TimeMult = 1f / (Player.GetStatMultiplier("DAMAGEREDUCTION"));
                                 Time = 8f * TimeMult;
                                 ShieldValue = 5f;
                             }
@@ -2673,7 +2537,7 @@ namespace SPMod
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
                 if (Player != null)
                 {
-                    if (__instance.entityId == ScaleOfTheAstralSea && Player.IsWeapon(ScaleOfTheAstralSea))
+                    if (__instance.entityId == ScaleOfTheAstralSea && Player.IsModWeapon(ScaleOfTheAstralSea))
                     {
                         if (!GlobalTimer.ContainsKey(Player))
                             GlobalTimer[Player] = new Timer(1f);
@@ -2745,7 +2609,7 @@ namespace SPMod
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return;
                 if (!isDashCostPaid) return;
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (__instance.entityId == RuadhsleaSpear && Player.IsWeaponUseNet(RuadhsleaSpear))
+                if (__instance.entityId == RuadhsleaSpear && Player.IsModWeaponUseNet(RuadhsleaSpear))
                 {
                     if (RuadhsleaSpearBuff.ContainsKey(Player))
                     {
@@ -2756,7 +2620,7 @@ namespace SPMod
                     else RuadhsleaSpearBuff.Add(Player, 1);
 
                     float OnTime = 4f;
-                    OnTime *= 1f + Player.GetCustomStatUnsafe(TextFile.BuffDuration) * 0.01f;
+                    OnTime *= Player.GetStatMultiplier(TextFile.BuffDuration);
                     RuadhsleaSpearTime[Player] = new Timer(OnTime, false);
                 }
             }
@@ -2767,7 +2631,7 @@ namespace SPMod
             {
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return;
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (__instance.lastDashCount > 0 && __instance.entityId == FuarscaSpear && Player.IsWeapon(FuarscaSpear))
+                if (__instance.lastDashCount > 0 && __instance.entityId == FuarscaSpear && Player.IsModWeapon(FuarscaSpear))
                 {
                     int Add = __instance.lastDashCount * __instance.lastDashCount * Player.GetCustomStatUnsafe(TextFile.SpearDashAttackBonusByLastDash) / 2;
                     float Mult = 1f + Add / 100f;
@@ -2782,19 +2646,19 @@ namespace SPMod
             {
                 if (__instance == null || __instance.Networkowner == null || __instance.Networkowner.unitAvatar == null) return;
                 UnitAvatar Player = __instance.Networkowner.unitAvatar;
-                if (Player.IsWeaponUseNet(ScaleOfTheAstralSea) && __instance.entityId == ScaleOfTheAstralSea)
+                if (Player.IsModWeaponUseNet(ScaleOfTheAstralSea) && __instance.entityId == ScaleOfTheAstralSea)
                 {
-                    int OldValue = Player.GetCustomStatUnsafe(TextFile.ScaleOfTheAstralSeaEffect);
+                    int OldValue = Player.GetCustomStatUnsafe(ModText.ScaleOfTheAstralSeaEffect);
                     if (OldValue < 10)
                     {
                         int Stack = Math.Min(10 - OldValue, perfectGuard ? 3 : 1);
-                        Player.AddCustomStatUnsafe(TextFile.ScaleOfTheAstralSeaEffect, Stack);
+                        Player.AddCustomStatUnsafe(ModText.ScaleOfTheAstralSeaEffect, Stack);
                     }
                 }
-                if (Player.IsWeaponUseNet(FiaolasJudgmentStaff) && __instance.entityId == FiaolasJudgmentStaff)
+                if (Player.IsModWeaponUseNet(FiaolasJudgmentStaff) && __instance.entityId == FiaolasJudgmentStaff)
                 {
                     float OnTime = 8f;
-                    OnTime *= 1f + Player.GetCustomStatUnsafe(TextFile.BuffDuration) * 0.01f;
+                    OnTime *= Player.GetStatMultiplier(TextFile.BuffDuration);
                     FiaolasJudgmentStaffBuff[Player] = new Timer(OnTime, false);
                 }
             }
@@ -2829,7 +2693,7 @@ namespace SPMod
                     }
                     if (instance.fromType == EDamageFromType.DirectAttack && Exposed != null)
                     {
-                        float Mult = 1f + Player.GetCustomStatUnsafe(TextFile.AttackSpeed) * 0.01f * 0.2f;
+                        float Mult = 1f + Player.GetStatPercent(TextFile.AttackSpeed) * 0.2f;
                         if (victim is Unit_ArmadilloGolem || victim is Unit_ArmadilloGolem_Hand)
                             Exposed.breakDamagePercent = 1200f * Mult;
                         else
@@ -2871,7 +2735,7 @@ namespace SPMod
                                 UnitAvatar Player = __instance.parent.Networkowner.unitAvatar;
                                 float Damage = Player.GetCustomStatUnsafe(__instance.relatedStatUnsafe) * 1.75f;
                                 Damage *= Player.GetBasicAttackMultiplier(IncludeWeaponDamage: true, IncludeDirectWeaponDamage: true, IncludeMeleeDamage: true);
-                                Damage *= 1f + Player.GetCustomStatUnsafe(TextFile.MPSkillDamage) * 0.01f;
+                                Damage *= Player.GetStatMultiplier(TextFile.MPSkillDamage);
                                 meleeCollision.additionalDamage += Damage;
                             }
                         }
@@ -2992,9 +2856,9 @@ namespace SPMod
                             float Damage = __instance.owner.GetCustomStat(ECustomStat.PhysicalDamage) * 3f;
                             Damage *= 1f + 0.33f * WoundStack;
 
-                            float Mult = 1f + __instance.owner.GetCustomStat(ECustomStat.FinalWeaponDamage) * 0.01f;
-                            Mult *= 1f + __instance.owner.GetCustomStat(ECustomStat.SpecialAttackDamageBonus) * 0.01f;
-                            Mult *= 1f + __instance.owner.GetCustomStatUnsafe(TextFile.DirectWeaponDamage) * 0.01f;
+                            float Mult = __instance.owner.GetStatMultiplier(ECustomStat.FinalWeaponDamage);
+                            Mult *= __instance.owner.GetStatMultiplier(ECustomStat.SpecialAttackDamageBonus);
+                            Mult *= __instance.owner.DirectWeaponDamageMultiplier();
 
                             Vector3 Vec = hitTransform.position - __instance.transform.position;
 
@@ -3071,18 +2935,18 @@ namespace SPMod
             static void Initialize_Postfix(SpecialProjectile_BladeZone __instance)
             {
                 if (__instance == null || __instance.owner == null) return;
-                if (__instance.owner.IsWeapon(ShadowofHope))
+                if (__instance.owner.IsModWeapon(ShadowofHope))
                 {
                     __instance.bladeZoneAttackCount = 10;
                     __instance.NetworkrangeBonus += 0.2f;
                     __instance.damage *= 1f / 0.66f * 0.27f;
-                    __instance.damage *= 1f + __instance.owner.GetCustomStatUnsafe(TextFile.AttackSpeed) * 0.01f;
+                    __instance.damage *= __instance.owner.GetStatMultiplier(TextFile.AttackSpeed);
                 }
-                if (__instance.owner.IsWeapon(Vortex))
+                if (__instance.owner.IsModWeapon(Vortex))
                 {
-                    int Count = 4 + __instance.owner.GetCustomStatUnsafe(TextFile.WindErosionCount);
+                    int Count = 4 + __instance.owner.GetCustomStatUnsafe(ModText.WindErosionCount);
                     __instance.bladeZoneAttackCount = Count / 2;
-                    __instance.rangeBonus += __instance.owner.GetCustomStatUnsafe(TextFile.WeaponRange) * 0.01f;
+                    __instance.rangeBonus += __instance.owner.GetStatPercent(TextFile.WeaponRange);
                 }
             }
 
@@ -3092,7 +2956,7 @@ namespace SPMod
             {
                 if (__instance == null || __instance.owner == null) return;
                 if (!__instance.isServer) return;
-                if (__instance.owner.IsWeapon(ShadowofHope, Vortex))
+                if (__instance.owner.IsModWeapon(ShadowofHope, Vortex))
                 {
                     if (attackedCountField == null)
                     {
@@ -3112,7 +2976,7 @@ namespace SPMod
             {
                 if (WindBulletTemplate != null) return;
 
-                WeaponSimple? Simple = WeaponDatabase.FindWeaponById(WeaponIDs.AcademyMagicSwordLiberation)?.mainWeaponPrefab?.GetComponent<WeaponSimple>();
+                WeaponSimple? Simple = WeaponDatabase.FindWeaponById(AcademyMagicSwordLiberation)?.mainWeaponPrefab?.GetComponent<WeaponSimple>();
                 if (Simple != null)
                 {
                     foreach (WeaponAddon Addon in Simple.addons)
@@ -3130,7 +2994,7 @@ namespace SPMod
                                 if (B.bulletChildParticle != null && B.bulletChildParticle.TryGetComponent(out ParticleSystem Particle))
                                 {
                                     ParticleSystem.MainModule Main = Particle.main;
-                                    Main.startColor = EffectConstant.WindColor;
+                                    Main.startColor = ModElements.WindColor;
                                 }
                             })
                             .SetSpriteFrames("Bullet", "Dagger_Mana_Bullet_0png2")
@@ -3145,7 +3009,7 @@ namespace SPMod
             [HarmonyPostfix]
             static void Initialize_Postfix(SpecialProjectile_FuryMP __instance)
             {
-                if (__instance.elementalType == EffectConstant.Wind && WindBulletTemplate != null)
+                if (__instance.elementalType == ModElements.Wind && WindBulletTemplate != null)
                     __instance.bulletPrefab_Physical = WindBulletTemplate;
             }
 
@@ -3157,7 +3021,7 @@ namespace SPMod
                 if (ModConfig.Instance.EnableWeaponModifier)
                 {
                     UnitAvatar Player = __instance.owner;
-                    float Mult = 1f + Player.GetCustomStatUnsafe(TextFile.MPRegenMultiple) * 0.01f;
+                    float Mult = Player.GetStatMultiplier(TextFile.MPRegenMultiple);
                     float MinMP = Player.MaxMp * 0.3f * Mult;
                     MinMP = Math.Max(MinMP, 56f * Mult) + 1;
                     usedMP = Math.Max(usedMP, (int)MinMP);
@@ -3200,6 +3064,45 @@ namespace SPMod
             }
         }
 
+        /// <summary>工具库太阳剑事件：SolisIubar 记录层数。</summary>
+        public static void OnFlameSwordAddSword(UnitAvatar Player, int Amount)
+        {
+            if (Player == null || !Player.IsModWeaponUseNet(SolisIubar)) return;
+
+            if (!SolisIubarEffect.ContainsKey(Player))
+                SolisIubarEffect.Add(Player, Amount);
+            else
+                SolisIubarEffect[Player] += Amount;
+        }
+
+        /// <summary>工具库电 / 等离子减益事件：推进闪电之怒与闪电球的层数。</summary>
+        public static void OnElectricDebuffAttack(CharacterDebuff DeBuff, UnitAvatar Target, int Stack, float DamageRatio, bool IsPlasma)
+        {
+            if (DeBuff == null || DeBuff.NetworkAttacker == null) return;
+
+            UnitAvatar Player = DeBuff.NetworkAttacker;
+            if (Player.IsModWeaponUseNet(LightningsWrath))
+            {
+                if (!LightningsWrathEffect2.ContainsKey(Player))
+                {
+                    if (!LightningsWrathEffect.ContainsKey(Player))
+                        LightningsWrathEffect[Player] = 1;
+                    else if (LightningsWrathEffect[Player] < 40)
+                    {
+                        LightningsWrathEffect[Player] += 1;
+                    }
+                }
+            }
+            if (Player.IsModWeaponUseNet(LightningFlash) && Stack > 1)
+            {
+                int Add = Stack - 1;
+                if (LightningFlashBuff.ContainsKey(Player))
+                    LightningFlashBuff[Player] += Add;
+                else
+                    LightningFlashBuff[Player] = Add;
+            }
+        }
+
         [HarmonyPatch(typeof(ActiveSkill_Arrow))]
         public static class ActiveSkill_Arrow_Patch
         {
@@ -3219,7 +3122,7 @@ namespace SPMod
 
                 float Damage = __instance.defaultDamageByLevel.SafeRandomAccess(__instance.Level);
                 Damage += __instance.NetworkCaster.GetCustomStat(__instance.relatedDamage) * __instance.damagePercentByLevel.SafeRandomAccess(__instance.Level) * 0.01f;
-                Damage *= 1f + __instance.NetworkCaster.GetCustomStat(ECustomStat.MagicDamageBonus) * 0.01f;
+                Damage *= __instance.NetworkCaster.GetStatMultiplier(ECustomStat.MagicDamageBonus);
                 Damage *= 1f + __instance.MpSkillDamage * 0.01f;
                 Damage *= __instance.power;
                 calculatedDamage_ArrowField.SetValue(__instance, Damage);
@@ -3235,7 +3138,7 @@ namespace SPMod
             [HarmonyPostfix]
             static void OnStartMagic_Postfix(ActiveSkill_Bolt __instance)
             {
-                if (!__instance.NetworkCaster.IsWeapon(IlonicasSpiritStaff)) return;
+                if (!__instance.NetworkCaster.IsModWeapon(IlonicasSpiritStaff)) return;
 
                 if (calculatedDamage_BoltField == null)
                 {
@@ -3247,15 +3150,15 @@ namespace SPMod
                 float BaseDamage = __instance.defaultDamageByLevel.SafeRandomAccess(__instance.Level);
                 BaseDamage += __instance.NetworkCaster.GetCustomStatUnsafe(TextFile.PhysicalDamage) * 0.36f;
                 float Damage = BaseDamage + __instance.NetworkCaster.GetCustomStat(__instance.relatedDamage) * LevelMult;
-                Damage *= 1f + __instance.NetworkCaster.GetCustomStat(ECustomStat.MagicDamageBonus) * 0.01f;
+                Damage *= __instance.NetworkCaster.GetStatMultiplier(ECustomStat.MagicDamageBonus);
                 Damage *= 1f + __instance.MpSkillDamage * 0.01f;
                 if (__instance.Cost > 0)
                 {
                     float Value = __instance.Cost / 10f;
-                    Damage *= 1f + Value * __instance.NetworkCaster.GetCustomStatUnsafe("MAGICMP") * 0.01f;
+                    Damage *= 1f + Value * __instance.NetworkCaster.GetStatPercent("MAGICMP");
                 }
-                Damage *= 1f + __instance.NetworkCaster.GetCustomStat(ECustomStat.BasicAttackDamageBonus) * 0.01f;
-                Damage *= 1f + __instance.NetworkCaster.GetCustomStat(TextFile.FinalWeaponDamage) * 0.01f;
+                Damage *= __instance.NetworkCaster.GetStatMultiplier(ECustomStat.BasicAttackDamageBonus);
+                Damage *= __instance.NetworkCaster.GetStatMultiplier(TextFile.FinalWeaponDamage);
                 Damage *= __instance.power;
                 calculatedDamage_BoltField.SetValue(__instance, Damage);
             }
@@ -3274,7 +3177,7 @@ namespace SPMod
                 UnitAvatar Player = __instance.weapon.Networkowner.unitAvatar;
                 if (Player != null)
                 {
-                    if (Player.IsWeapon(LibrarySpectralSealingSociety, LibrarySpectralSealingSociety2))
+                    if (Player.IsModWeapon(LibrarySpectralSealingSociety, LibrarySpectralSealingSociety2))
                     {
                         __instance.dashAttackCount = 2;
                         if (__instance.dashAttackIntervalTimer.Ratio < 0.99f)
@@ -3282,7 +3185,7 @@ namespace SPMod
                             __instance.dashAttackIntervalTimer.Ratio = 0.99f;
                         }
                     }
-                    if (Player.IsWeapon(LibrarySpectralSealingSociety2))
+                    if (Player.IsModWeapon(LibrarySpectralSealingSociety2))
                     {
                         __instance.dashAttackCount += Player.GetCustomStatUnsafe(TextFile.AttackSpeed) / 50;
                     }
@@ -3318,7 +3221,7 @@ namespace SPMod
                 {
                     if (ModConfig.Instance.EnableWeaponModifier)
                     {
-                        if (Player.IsWeapon(StarTwinkle))
+                        if (Player.IsModWeapon(StarTwinkle))
                         {
                             if (__instance.fireIntervalTimer.Ratio < 0.2f)
                                 __instance.fireIntervalTimer.Ratio = 0.2f;
@@ -3364,7 +3267,7 @@ namespace SPMod
                 if (Player != null)
                 {
                     __instance.fireCount = 3;
-                    if (Player.GetCustomStatUnsafe(TextFile.EcologicalSphereEffect) > 0 && Player.mp > 1)
+                    if (Player.GetCustomStatUnsafe(ModText.EcologicalSphereEffect) > 0 && Player.mp > 1)
                     {
                         __instance.fireCount += Mathf.FloorToInt(Player.MaxMp / 50f);
                     }
@@ -3394,7 +3297,7 @@ namespace SPMod
                 UnitAvatar Player = charm.NetworkAvatar;
                 if (!Player || Player == null) return;
                 OnPlanetaryAttack?.Invoke(Player);
-                if (!Player.IsWeapon(PristineForm)) return;
+                if (!Player.IsModWeapon(PristineForm)) return;
 
                 float Damage;
                 if (charm)
@@ -3416,7 +3319,7 @@ namespace SPMod
                             Damage *= 1.5f;
                             break;
                     }
-                    Damage *= 1f + Player.GetCustomStatUnsafe(TextFile.PlanetDamage) * 0.01f;
+                    Damage *= Player.GetStatMultiplier(TextFile.PlanetDamage);
                     Damage *= Player.GetBasicAttackMultiplier(IncludeWeaponDamage: true);
                 }
                 else Damage = 0f;
@@ -3447,7 +3350,7 @@ namespace SPMod
                     position += new Vector3(0f, 0.3f, 0f) + Vec * 0.2f;
                     Bullet a = Bullet.Pool.Spawn(UsePro, position, true, EDamageFromType.None, __instance.damageId, Damage, 0, 0f, Player, Player.GetHostileFactionLayers(EDamageFromType.None), 0.3f, position, targetPosition, null, null, 0f, EDamageElementalType.Chaos, true);
                     a.useCustomColorType = Bullet.ECustomColorType.Chaos;
-                    a.customColor = EffectConstant.ChaosColor;
+                    a.customColor = ChaosColor;
                 }
             }
         }
@@ -3484,11 +3387,11 @@ namespace SPMod
                 UnitAvatar Player = __instance.parent.Networkowner.unitAvatar;
                 if (Player == null) return;
 
-                if (Player.IsWeapon(FragmentofNastrond))
+                if (Player.IsModWeapon(FragmentofNastrond))
                 {
                     __instance.chargingCharm.ActivateChargingCharm(1f);
                     __instance.defaultDamage = 0;
-                    __instance.damagePercent = 400f + Player.GetCustomStatUnsafe(TextFile.FrostRelicAddMult);
+                    __instance.damagePercent = 400f + Player.GetCustomStatUnsafe(ModText.FrostRelicAddMult);
                     __instance.chargingCharm.AddTimer(0.334f);
                     if (DraftbladeAttack.ContainsKey(Player))
                     {
@@ -3568,7 +3471,7 @@ namespace SPMod
                             {
                                 Damage += FOLLOWER.attack * 0.4f;
                             }
-                            Damage *= 1f + Player.GetCustomStatUnsafe(TextFile.FollowerDamage) * 0.01f;
+                            Damage *= Player.GetStatMultiplier(TextFile.FollowerDamage);
                             Pro.SetDamage(Damage);
                         }
                     }
@@ -3608,7 +3511,7 @@ namespace SPMod
                 {
                     UnitAvatar? Player = __instance.parent.Networkowner.unitAvatar;
                     if (Player == null) return true;
-                    if (Player.IsWeapon(WeightOfTheSea))
+                    if (Player.IsModWeapon(WeightOfTheSea))
                     {
                         CharacterBuff Buff = Player.ApplyBuff<CharacterBuff>(__instance.buffPrefab, 1f, null, __instance.hudFlashWhenBuffed);
                         int BaseCount = 2;
@@ -3644,7 +3547,7 @@ namespace SPMod
                 {
                     UnitAvatar? Player = __instance.parent.Networkowner.unitAvatar;
                     if (Player == null) return true;
-                    if (Player.IsWeapon(ColdAnger))
+                    if (Player.IsModWeapon(ColdAnger))
                     {
                         return false;
                     }
@@ -3669,7 +3572,7 @@ namespace SPMod
             {
                 if (__instance == null || __instance.parent == null || __instance.parent.Networkowner == null || __instance.parent.Networkowner.unitAvatar == null) return true;
                 UnitAvatar unitAvatar = __instance.parent.Networkowner.unitAvatar;
-                if (unitAvatar.IsWeapon(TheIndomitable))
+                if (unitAvatar.IsModWeapon(TheIndomitable))
                 {
                     if (guardStartField == null)
                     {
@@ -3698,12 +3601,11 @@ namespace SPMod
             {
                 if (__instance == null || __instance.parent == null || __instance.parent.Networkowner == null || __instance.parent.Networkowner.unitAvatar == null) return true;
                 UnitAvatar Player = __instance.parent.Networkowner.unitAvatar;
-                if (Player.IsWeapon(LightningGreatSwordE3G))
+                if (Player.IsModWeapon(LightningGreatSwordE3G))
                 {
                     if (Player.Inventory)
                     {
-                        ComboEffectBase comboEffectBase = Player.Inventory.FindComboEffect("DARKCLOUD");
-                        if (comboEffectBase != null && comboEffectBase is ComboEffect_DarkCloud comboEffect_DarkCloud)
+                        if (Player.GetComboEffect<ComboEffect_DarkCloud>(TextFile.Combo_DarkCloud) is ComboEffect_DarkCloud comboEffect_DarkCloud)
                         {
                             comboEffect_DarkCloud.AddCloud(2);
                         }
@@ -3719,7 +3621,7 @@ namespace SPMod
             {
                 if (__instance == null || __instance.parent == null || __instance.parent.Networkowner == null || __instance.parent.Networkowner.unitAvatar == null) return true;
                 UnitAvatar Player = __instance.parent.Networkowner.unitAvatar;
-                if (Player.IsWeapon(LightningGreatSwordE3G))
+                if (Player.IsModWeapon(LightningGreatSwordE3G))
                 {
                     return false;
                 }
@@ -3738,7 +3640,7 @@ namespace SPMod
                 if (!__instance.parent.Networkowner || !__instance.parent.Networkowner.unitAvatar || __instance.parent.Networkowner.unitAvatar.IsDead) return true;
 
                 UnitAvatar Player = __instance.parent.Networkowner.unitAvatar;
-                if (!Player.IsWeapon(RinglessStaff)) return true;
+                if (!Player.IsModWeapon(RinglessStaff)) return true;
 
                 instance.damage *= 1.3f;
                 int Critical = Player.GetCustomStatUnsafe(TextFile.Critical);
@@ -3762,7 +3664,7 @@ namespace SPMod
             {
                 if (__instance == null || __instance.parent == null || __instance.parent.Networkowner == null || __instance.parent.Networkowner.unitAvatar == null) return true;
                 UnitAvatar Player = __instance.parent.Networkowner.unitAvatar;
-                if (Player.IsWeapon(DarkVeil))
+                if (Player.IsModWeapon(DarkVeil))
                 {
                     if (Player.IsInBattle && instance.fromType == EDamageFromType.DirectAttack)
                     {
@@ -3792,7 +3694,7 @@ namespace SPMod
             {
                 if (__instance == null || __instance.parent == null || __instance.parent.Networkowner == null || __instance.parent.Networkowner.unitAvatar == null) return true;
                 UnitAvatar Player = __instance.parent.Networkowner.unitAvatar;
-                if (Player.IsWeapon(Successor))
+                if (Player.IsModWeapon(Successor))
                 {
                     return false;
                 }//继承者
@@ -3805,7 +3707,7 @@ namespace SPMod
             {
                 if (__instance == null || __instance.parent == null || __instance.parent.Networkowner == null || __instance.parent.Networkowner.unitAvatar == null) return;
                 UnitAvatar Player = __instance.parent.Networkowner.unitAvatar;
-                if (Player.IsWeapon(CrimsonVortex))
+                if (Player.IsModWeapon(CrimsonVortex))
                 {
                     if (avatar && instance.fromType == EDamageFromType.DirectAttack && !instance.ignoreDebuff)
                     {
@@ -3820,9 +3722,9 @@ namespace SPMod
                         if (Buff != null)
                         {
                             float Dam = 10 * Buff.CurrentStack;
-                            Dam *= Player.GetCustomStatUnsafe(TextFile.PhysicalDamage) * 0.01f;
-                            Dam *= 1f + Player.GetCustomStatUnsafe(TextFile.WoundDamage) * 0.01f;
-                            Dam *= 1f + Player.GetCustomStatUnsafe(TextFile.FinalWeaponDamage) * 0.01f;
+                            Dam *= Player.GetStatPercent(TextFile.PhysicalDamage);
+                            Dam *= Player.GetStatMultiplier(TextFile.WoundDamage);
+                            Dam *= Player.GetStatMultiplier(TextFile.FinalWeaponDamage);
                             DamageInstance damageInstance = DamageInstance.GetDamage(Player, "[Star's Sephiria Mod]Rend", avatar.transform.position, 4294967295L, Dam, EDamageType.ElementalEffectDamage, EDamageFromType.None, Vector2.zero, 0, 0f);
                             damageInstance.SetCustomColor(changeElementalToChaos: true, Buff.color);
                             avatar.ApplyDamage(damageInstance);
@@ -3844,9 +3746,9 @@ namespace SPMod
                 if (__instance == null || __instance.parent == null || __instance.parent.Networkowner == null || __instance.parent.Networkowner.unitAvatar == null) return;
                 if (remainingDurationField == null) return;
                 UnitAvatar Player = __instance.parent.Networkowner.unitAvatar;
-                if (Player.IsWeapon(FiaolasJudgmentStaff))
+                if (Player.IsModWeapon(FiaolasJudgmentStaff))
                 {
-                    if (Player.GetCustomStatUnsafe(TextFile.ElectricIce) > 0)
+                    if (Player.GetCustomStatUnsafe(ModText.ElectricIce) > 0)
                     {
                         if(debuff is CharacterDebuff_Frostbite)
                         {
@@ -3867,7 +3769,7 @@ namespace SPMod
                     return;
                 }
                 UnitAvatar Player = __instance.parent.Networkowner.unitAvatar;
-                if (Player.IsWeapon(FiaolasJudgmentStaff))
+                if (Player.IsModWeapon(FiaolasJudgmentStaff))
                 {
                     float Mult = (Player.GetCustomStatUnsafe(TextFile.BurnEvo) > 0 ? 28f : 18f) * Player.GetDebuffMultiplier();
                     __instance.damagePercent = (int)Mult;
@@ -3962,7 +3864,7 @@ namespace SPMod
                 float AllDamage = 0;
                 if (CurrentAddon?.parent?.owner?.unitAvatar is PlayerAvatar Player && Player.Inventory != null)
                 {
-                    float PlanetDam = 1f + Player.GetCustomStatUnsafe(TextFile.PlanetDamage) * 0.01f;
+                    float PlanetDam = Player.GetStatMultiplier(TextFile.PlanetDamage);
                     foreach (Charm_Basic Charm in Player.Inventory.charms.Values)
                     {
                         if (Charm is Charm_SummonGreenBat Target && Target.IsEffectEnabled)
@@ -3988,7 +3890,7 @@ namespace SPMod
                 if (owner is not PlayerAvatar) return true;
                 if (ModConfig.Instance.EnableWeaponModifier)
                 {
-                    if (Tools.CostumeSkinUse(owner.Name, "Skeleton_3"))
+                    if (ModTools.CostumeSkinUse(owner.Name, "Skeleton_3"))
                     {
                         if (GetUseWeaponType(owner.GetPlayerWeapon()) == WeaponCategory.Crossbow)
                         {
@@ -4000,24 +3902,20 @@ namespace SPMod
             }
         }
 
-        [HarmonyPatch(typeof(NewWeaponFireData_Bullet))]
-        public static class NewWeaponFireData_Bullet_Patches
+        public sealed class NewWeaponFireData_Bullet_Patches : IBulletFireModifier
         {
-            [HarmonyPatch("InstantiateProjectile")]
-            [HarmonyPrefix]
-            static bool InstantiateProjectile_Prefix(NewWeaponFireData_Bullet __instance, EDamageFromType damageFromType, ref float damage, string damageId, bool canBeTransparentOnMultiplayer, UnitAvatar owner, Vector2 motionFrom, Vector2 motionTo, float height, List<CombatBehaviour> sharedTarget, Action<CombatBehaviour, DamageInstance, ProjectileBase> onAttack, float rangeBonus, ref EDamageElementalType elementalType, ref Action<int, ProjectileBase> onCreateAttack, float swingMultiplier, float finalDamageMultiplier)
+            public bool InstantiateProjectile_Prefix(NewWeaponFireData_Bullet __instance, EDamageFromType damageFromType, ref float damage, string damageId, bool canBeTransparentOnMultiplayer, UnitAvatar owner, Vector2 motionFrom, Vector2 motionTo, float height, List<CombatBehaviour> sharedTarget, Action<CombatBehaviour, DamageInstance, ProjectileBase> onAttack, float rangeBonus, ref EDamageElementalType elementalType, ref Action<int, ProjectileBase> onCreateAttack, float swingMultiplier, float finalDamageMultiplier, WeaponAttackInfo AttackInfo)
             {
                 if (owner == null) return true;
 
                 string TName = __instance.name.Replace("(Clone)", "");
-                if (ModConfig.Instance.DebugLoggingWeapon)
+                if (ToolBoxConfig.Instance.DebugWeapon)
                     LogInfoWeapon($"[NewWeaponFireData_Bullet]被调用 ID:{TName} 攻击倍率:{__instance.damageMultiplier} 攻击伤害:{damage}");
-                int DirectWeaponDamage = owner.GetCustomStatUnsafe(TextFile.DirectWeaponDamage);
                 if (ModConfig.Instance.EnableWeaponModifier)
                 {
                     if (TName == "FireBullet_JellyFish_Frostbite" || TName == "FireBullet_JellyFish_Fire" || TName == "FireBullet_JellyFish_Electric")
                     {
-                        if (owner.Leader.IsWeapon(KalimsForm))
+                        if (owner.Leader.IsModWeapon(KalimsForm))
                         {
                             Action<int, ProjectileBase> originalCallback = onCreateAttack;
                             onCreateAttack = (index, projectile) =>
@@ -4031,11 +3929,13 @@ namespace SPMod
                             };
                         }
                     }
-                    if (owner.GetWeaponTypeAndData(out int Type, out (string AttackType, int Idx) Data))
+                    int Type = AttackInfo.WeaponId;
+                    (string AttackType, int Idx) Data = (AttackInfo.AttackType, AttackInfo.AttackIndex);
+                    if (Type >= 0)
                     {
                         if (Type == SpiritDraw)
                         {
-                            damage *= 1f + 0.1f * owner.GetCustomStatUnsafe(TextFile.ScoreCount);
+                            damage *= 1f + 0.1f * owner.GetCustomStatUnsafe(ModText.ScoreCount);
                         }//引灵
                         if (Type == PurpleJacket)
                         {
@@ -4075,7 +3975,7 @@ namespace SPMod
                                         float NewDamage = owner.GetCustomStatUnsafe(TextFile.FireDamage);
                                         float Mult = damage / owner.GetCustomStatUnsafe(TextFile.IceDamage);
                                         NewDamage *= Mult * finalDamageMultiplier * __instance.damageMultiplier;
-                                        NewDamage *= 1f + DirectWeaponDamage * 0.01f;
+                                        NewDamage *= owner.DirectWeaponDamageMultiplier();
                                         ModShootBullet(Pro, 1, 0f, damageFromType, NewDamage, damageId, owner, motionFrom, motionTo, height, sharedTarget, onAttack, EDamageElementalType.Fire, onCreateAttack, swingMultiplier, __instance.swingID);
                                         return false;
                                     }
@@ -4137,8 +4037,8 @@ namespace SPMod
                         {
                             if (Data.AttackType == "Basic")
                             {
-                                float Add = owner.GetCustomStatUnsafe(TextFile.DashAttackDamageBonus) * 0.01f;
-                                float Mult = owner.GetCustomStatUnsafe(TextFile.CooldownRecoverySpeed) * 0.01f;
+                                float Add = owner.GetStatPercent(TextFile.DashAttackDamageBonus);
+                                float Mult = owner.GetStatPercent(TextFile.CooldownRecoverySpeed);
                                 damage *= 1f + Add * (0.75f - Mult * 0.5f);
                                 
                                 if(AmmoStack.TryGetValue(owner, out int Stack) && Stack > 0)
@@ -4146,7 +4046,7 @@ namespace SPMod
                                     if (Stack <= 2 + 2 * owner.GetCustomStatUnsafe(TextFile.CrossbowAdditionalMagazine))
                                     {
                                         float NewDamage = damage * __instance.damageMultiplier * finalDamageMultiplier;
-                                        NewDamage *= 1f + DirectWeaponDamage * 0.01f;
+                                        NewDamage *= owner.DirectWeaponDamageMultiplier();
                                         NewDamage *= 0.7f;
                                         ModShootBullet(__instance, 3, 12f, damageFromType, NewDamage, damageId, owner, motionFrom, motionTo, height, sharedTarget, onAttack, elementalType, onCreateAttack, swingMultiplier);
                                         return false;
@@ -4161,13 +4061,13 @@ namespace SPMod
                                 damage *= 0.625f;
                                 float Add = owner.GetCustomStatUnsafe(TextFile.PhysicalDamage) * 0.5f;
                                 Add *= owner.GetSpecialAttackMultiplier(IncludeWeaponDamage: true);
-                                Add *= 1f + owner.GetCustomStatUnsafe(TextFile.MPSkillDamage) * 0.01f;
+                                Add *= owner.GetStatMultiplier(TextFile.MPSkillDamage);
                                 damage += Add / __instance.damageMultiplier;
                                 if (owner.GetCustomStatUnsafe(TextFile.LightningCrossbow) - 100 > UnityEngine.Random.Range(0, 100f))
                                 {
                                     damage *= 2f;
                                     float NewDamage = damage;
-                                    NewDamage *= 1f + DirectWeaponDamage * 0.01f;
+                                    NewDamage *= owner.DirectWeaponDamageMultiplier();
                                     NewDamage *= finalDamageMultiplier * __instance.damageMultiplier;
                                     if (Tools.GetPro("LibraryGuardLaser", out GameObject? Pro) && Pro != null)
                                     {
@@ -4204,15 +4104,15 @@ namespace SPMod
                                 }
                                 float Interval = 0.3f / ScatteringStack;
                                 NewDamage *= owner.GetBasicAttackMultiplier(IncludeWeaponDamage: true, IncludeDirectWeaponDamage: true);
-                                NewDamage *= 1f + owner.GetCustomStatUnsafe(TextFile.WeaponDamageBonus) * 0.01f;
-                                NewDamage *= 1f + owner.GetCustomStatUnsafe(TextFile.MagicDamageBonus) * 0.01f;
+                                NewDamage *= owner.GetStatMultiplier(TextFile.WeaponDamageBonus);
+                                NewDamage *= owner.GetStatMultiplier(TextFile.MagicDamageBonus);
 
                                 Action<int, ProjectileBase> originalCallback = onCreateAttack;
                                 onCreateAttack = (index, projectile) =>
                                 {
                                     if (projectile is Bullet bullet)
                                     {
-                                        bullet.additionalCriticalChancePercent += owner.GetCustomStatUnsafe(TextFile.MagicCritical) * 0.01f;
+                                        bullet.additionalCriticalChancePercent += owner.GetStatPercent(TextFile.MagicCritical);
                                         bullet.additionalCriticalDamageRate += owner.GetCustomStatUnsafe(TextFile.MagicCriticalDamageBonus);
                                         if (owner.GetCustomStatUnsafe(TextFile.BoltMagicHoming) > 0)
                                             bullet.TurnOnHoming(true, null, 0f);
@@ -4253,11 +4153,6 @@ namespace SPMod
                         }//XRA-9
                     }
                 }
-                if (DirectWeaponDamage > 0)
-                {
-                    damage *= 1f + DirectWeaponDamage * 0.01f;
-                    swingMultiplier *= 1f + DirectWeaponDamage * 0.01f;
-                }
                 return true;
             }
 
@@ -4289,7 +4184,7 @@ namespace SPMod
                     if (ElementalType == EDamageElementalType.Chaos)
                     {
                         bullet.useChaosDamageColor = true;
-                        bullet.chaosDamageColor = EffectConstant.ChaosColor;
+                        bullet.chaosDamageColor = ChaosColor;
                     }
                     onCreateAttack?.Invoke(0, bullet);
                 }
@@ -4310,7 +4205,7 @@ namespace SPMod
                     if (ElementalType == EDamageElementalType.Chaos)
                     {
                         bullet.useChaosDamageColor = true;
-                        bullet.chaosDamageColor = EffectConstant.ChaosColor;
+                        bullet.chaosDamageColor = ChaosColor;
                     }
                     onCreateAttack?.Invoke(0, bullet);
                 }
@@ -4329,21 +4224,20 @@ namespace SPMod
             );
         }
 
-        [HarmonyPatch(typeof(NewWeaponFireData_BulletBurst))]
-        public static class NNewWeaponFireData_BulletBurst_Patches
+        public sealed class NNewWeaponFireData_BulletBurst_Patches : IBulletBurstFireModifier
         {
-            [HarmonyPatch("AAA")]
-            [HarmonyPrefix]
-            static bool AAA_Prefix(NewWeaponFireData_BulletBurst __instance, ref int burstRound, ref int burstIntervalMiliseconds, ref float damage, string damageId, bool canBeTransparentOnMultiplayer, UnitAvatar owner, float height, List<CombatBehaviour> sharedTarget, Action<CombatBehaviour, DamageInstance, ProjectileBase> onAttack, ref EDamageElementalType elementalType, ref Action<int, ProjectileBase> onCreateAttack, float swingMultiplier, string swingID, float finalDamageMultiplier)
+            public bool AAA_Prefix(NewWeaponFireData_BulletBurst __instance, ref int burstRound, ref int burstIntervalMiliseconds, ref float damage, string damageId, bool canBeTransparentOnMultiplayer, UnitAvatar owner, float height, List<CombatBehaviour> sharedTarget, Action<CombatBehaviour, DamageInstance, ProjectileBase> onAttack, ref EDamageElementalType elementalType, ref Action<int, ProjectileBase> onCreateAttack, float swingMultiplier, string swingID, float finalDamageMultiplier, WeaponAttackInfo AttackInfo)
             {
                 if (owner == null) return true;
 
                 string TName = __instance.name.Replace("(Clone)", "");
-                if (ModConfig.Instance.DebugLoggingWeapon)
+                if (ToolBoxConfig.Instance.DebugWeapon)
                     LogInfoWeapon($"[NewWeaponFireData_BulletBurst]被调用 ID:{TName} 攻击倍率{__instance.damageMultiplier} 攻击伤害{damage} & {__instance.arcShotIntervalAngle}");
                 if (ModConfig.Instance.EnableWeaponModifier)
                 {
-                    if (owner.GetWeaponTypeAndData(out int Type, out (string AttackType, int Idx) Data))
+                    int Type = AttackInfo.WeaponId;
+                    (string AttackType, int Idx) Data = (AttackInfo.AttackType, AttackInfo.AttackIndex);
+                    if (Type >= 0)
                     {
                         if (Type == Adonis)
                         {
@@ -4382,7 +4276,7 @@ namespace SPMod
                                 burstRound = 4;
                                 damage *= 0.2f + Tools.BaseStatToAverage(owner) * 0.01f * 0.8f;
                                 burstIntervalMiliseconds /= 2;
-                                if (elementalType == EffectConstant.Wind)
+                                if (elementalType == ModElements.Wind)
                                     elementalType = EDamageElementalType.Chaos;
                             }
                             Action<int, ProjectileBase> originalCallback = onCreateAttack;
@@ -4424,8 +4318,8 @@ namespace SPMod
                                 if (projectile is Bullet bullet)
                                 {
                                     bullet.useCustomColorType = Bullet.ECustomColorType.Chaos;
-                                    bullet.chaosDamageColor = EffectConstant.ChaosColor;
-                                    bullet.customColor = EffectConstant.ChaosColor;
+                                    bullet.chaosDamageColor = ChaosColor;
+                                    bullet.customColor = ChaosColor;
                                 }
                                 originalCallback?.Invoke(index, projectile);
                             };
@@ -4462,7 +4356,7 @@ namespace SPMod
                         if (Type == FormlessDance)
                         {
                             int AttackCount = 1;
-                            float EvasionValue = owner.GetCustomStatUnsafe(TextFile.Evasion) * 0.01f;
+                            float EvasionValue = owner.GetStatPercent(TextFile.Evasion);
                             while (UnityEngine.Random.Range(0f, 100f) < EvasionValue)
                             {
                                 EvasionValue *= 0.5f;
@@ -4474,37 +4368,28 @@ namespace SPMod
                         }//无形之舞
                     }
                 }
-                int Value = owner.GetCustomStatUnsafe(TextFile.DirectWeaponDamage);
-                if (Value > 0)
-                {
-                    damage *= 1f + Value * 0.01f;
-                    swingMultiplier *= 1f + Value * 0.01f;
-                }
                 return true;
             }
         }
 
-        [HarmonyPatch(typeof(NewWeaponFireData_MeleeAttack))]
-        public static class NewWeaponFireData_MeleeAttack_Patches
+        public sealed class NewWeaponFireData_MeleeAttack_Patches : IMeleeFireModifier
         {
-            [HarmonyPatch("InstantiateProjectile")]
-            [HarmonyPrefix]
-            static bool InstantiateProjectile_Prefix(NewWeaponFireData_MeleeAttack __instance, ref float damage, ref float swingMultiplier, UnitAvatar owner, Vector2 motionFrom, Vector2 motionTo, ref Action<CombatBehaviour, DamageInstance, ProjectileBase> onAttack, ref float rangeBonus, ref EDamageElementalType elementalType, ref Action<int, ProjectileBase> onCreateAttack, float finalDamageMultiplier)
+            public bool InstantiateProjectile_Prefix(NewWeaponFireData_MeleeAttack __instance, ref float damage, ref float swingMultiplier, UnitAvatar owner, Vector2 motionFrom, Vector2 motionTo, ref Action<CombatBehaviour, DamageInstance, ProjectileBase> onAttack, ref float rangeBonus, ref EDamageElementalType elementalType, ref Action<int, ProjectileBase> onCreateAttack, float finalDamageMultiplier, WeaponAttackInfo AttackInfo)
             {
                 if (owner == null) return true;
 
                 string TName = __instance.name.Replace("(Clone)", "");
-                if (ModConfig.Instance.DebugLoggingWeapon)
+                if (ToolBoxConfig.Instance.DebugWeapon)
                     LogInfoWeapon($"[NewWeaponFireData_MeleeAttack]被调用 ID:{TName} 攻击倍率：{swingMultiplier} 攻击伤害：{damage}");
-                int DirectWeaponDamage = owner.GetCustomStatUnsafe(TextFile.DirectWeaponDamage);
-                int MeleeDamage = owner.GetCustomStatUnsafe(TextFile.MeleeDamage);
                 if (ModConfig.Instance.EnableWeaponModifier)
                 {
-                    if (owner.GetWeaponTypeAndData(out int Type, out (string AttackType, int Idx) Data))
+                    int Type = AttackInfo.WeaponId;
+                    (string AttackType, int Idx) Data = (AttackInfo.AttackType, AttackInfo.AttackIndex);
+                    if (Type >= 0)
                     {
-                        if (Type == Kusanagi && __instance.damageElementalType == EffectConstant.Wind && KusanagiState.ApplyDamage(owner, __instance, ref damage))
+                        if (Type == Kusanagi && __instance.damageElementalType == ModElements.Wind && KusanagiState.ApplyDamage(owner, __instance, ref damage))
                         {
-                            int Crit = owner.GetCustomStatUnsafe(TextFile.WindSwordCritDamage);
+                            int Crit = owner.GetCustomStatUnsafe(ModText.WindSwordCritDamage);
                             Action<int, ProjectileBase> OriginalCreate = onCreateAttack;
                             onCreateAttack = (Idx, Projectile) =>
                             {
@@ -4525,14 +4410,14 @@ namespace SPMod
                             {
                                 int UseEffect = (int)MathF.Max(1, owner.mp * 0.02f);
                                 owner.UseMp(UseEffect);
-                                damage *= 1f + owner.GetCustomStatUnsafe(TextFile.MPSkillDamage) * 0.01f;
+                                damage *= owner.GetStatMultiplier(TextFile.MPSkillDamage);
                                 if (Tools.GetPro("ThrowingSpear_Carrot", out var Pro))
                                 {
                                     Vector3 OrigPos = (Vector3)motionFrom;
                                     Vector2 Vec = (motionTo - motionFrom).normalized;
                                     float ShootMult = 0.2f + 0.5f * (owner.MaxHp - 50) * 0.01f;
                                     float EffectDamage = damage * __instance.damageMultiplier * finalDamageMultiplier * ShootMult;
-                                    EffectDamage *= 1f + DirectWeaponDamage * 0.01f;
+                                    EffectDamage *= owner.DirectWeaponDamageMultiplier();
                                     EffectDamage *= 1f + UseEffect * 0.24f;
                                     Bullet a = Bullet.Pool.Spawn(Pro, OrigPos, true, EDamageFromType.DirectAttack, "[Star's Sephiria Mod]CarrotMissile", EffectDamage, 0, 0f, owner, owner.GetHostileFactionLayers(EDamageFromType.DirectAttack), 0.3f, OrigPos, OrigPos + (Vector3)Vec * 5f, null, onAttack, 0f, elementalType);
                                     a.forceFinalCombo = __instance.forceFinalCombo;
@@ -4548,7 +4433,7 @@ namespace SPMod
                         }//无垠原野
                         if ((Type == Rapier || Type == Rapier2 || Type == KeenEyedRapier) && Data.AttackType == "Dash")
                         {
-                            damage *= 1f + owner.GetCustomStat(ECustomStat.AttackSpeed) * 0.01f / 2f;
+                            damage *= 1f + owner.GetStatPercent(ECustomStat.AttackSpeed) / 2f;
                         }// 刺剑
                         if (Type == CreepingDespair && Data.AttackType == "Special")
                         {
@@ -4647,9 +4532,9 @@ namespace SPMod
                         }//乌云大剑
                         if (Type == UnboundImmersion && Data.AttackType == "Special")
                         {
-                            float Value = owner.GetCustomStatUnsafe(TextFile.Evasion) * 0.01f;
+                            float Value = owner.GetStatPercent(TextFile.Evasion);
                             float Mult = owner.GetSpecialAttackMultiplier();
-                            Mult *= 1f + owner.GetCustomStatUnsafe(TextFile.FinalWeaponDamage) * 0.01f;
+                            Mult *= owner.GetStatMultiplier(TextFile.FinalWeaponDamage);
                             damage += Value * Mult;
                             damage *= 1f + Value * 0.005f;
                         }//无尽沉浸
@@ -4760,7 +4645,7 @@ namespace SPMod
                                 damage += DamageA;
                                 damage *= 1.3f;
                             }
-                            damage *= 1f + owner.GetCustomStatUnsafe(TextFile.WeaponRange) * 0.01f;
+                            damage *= owner.GetStatMultiplier(TextFile.WeaponRange);
                         }//大力棍
                         if (Type == RuadhsleaSpear && Data.AttackType == "Basic")
                         {
@@ -4781,14 +4666,14 @@ namespace SPMod
                         if (Type == ScaleOfTheAstralSea && __instance.damageMultiplier == 3f)
                         {
                             float Mult = 1f;
-                            int EffectCount = owner.GetCustomStatUnsafe(TextFile.ScaleOfTheAstralSeaEffect);
+                            int EffectCount = owner.GetCustomStatUnsafe(ModText.ScaleOfTheAstralSeaEffect);
                             if (EffectCount > 0)
                             {
                                 Mult *= 1f + Tools.GetExMP(owner) * 0.08f * EffectCount * 0.01f;
-                                owner.AddCustomStatUnsafe(TextFile.ScaleOfTheAstralSeaEffect, -EffectCount);
+                                owner.AddCustomStatUnsafe(ModText.ScaleOfTheAstralSeaEffect, -EffectCount);
                             }
                             damage = damage.WeaponDamageMult(__instance.damageMultiplier, 4.2f);
-                            damage *= 1f + owner.GetCustomStatUnsafe(TextFile.MPSkillDamage) * 0.01f;
+                            damage *= owner.GetStatMultiplier(TextFile.MPSkillDamage);
                             damage *= Mult;
                         }//圣海碎片
                         if (Type == WeightOfTheSea && Data.AttackType == "Basic")
@@ -4875,7 +4760,7 @@ namespace SPMod
                                     DamageA *= owner.GetSpecialAttackMultiplier(IncludeWeaponDamage: true);
                                     damage += DamageA;
                                 }
-                                damage *= 1f + owner.GetCustomStatUnsafe(TextFile.DamageReduction) * 0.01f / 2f;
+                                damage *= 1f + owner.GetStatPercent(TextFile.DamageReduction) / 2f;
                             }
                         }//安全的开始
                         if (Type == Compliance && Data.AttackType == "Basic")
@@ -4967,8 +4852,8 @@ namespace SPMod
                             {
                                 float Damage = owner.GetCustomStatUnsafe(TextFile.LightningDamage) * 1.2f;
                                 Damage *= owner.GetStatMultiplier(TextFile.ElectricDamage, true);
-                                float Luck = owner.GetCustomStatUnsafe(TextFile.ElectricLuck) * 0.01f;
-                                Damage *= 1f + owner.GetCustomStatUnsafe(TextFile.DebuffDuration) * 0.01f * Luck;
+                                float Luck = owner.GetStatPercent(TextFile.ElectricLuck);
+                                Damage *= 1f + owner.GetStatPercent(TextFile.DebuffDuration) * Luck;
                                 Damage *= owner.GetSpecialAttackMultiplier(IncludeWeaponDamage: true, IncludeDirectWeaponDamage: true);
                                 Vector2 Vec = (motionTo - motionFrom).normalized;
                                 Bullet a = Bullet.Pool.Spawn(Pro, motionFrom + Vec, true, EDamageFromType.DirectAttack, "[Star's Sephiria Mod]Thunderhead", Damage, 0, 0f, owner, owner.GetHostileFactionLayers(EDamageFromType.DirectAttack), 0.3f, motionFrom + Vec, motionTo + Vec, null, onAttack, 0f, EDamageElementalType.Lightning);
@@ -5007,8 +4892,8 @@ namespace SPMod
                             Vector2 Vec = (motionTo - motionFrom).normalized;
                             damage *= owner.GetStatMultiplier(TextFile.ElectricDamage, true);
                             damage *= 1f + owner.GetCustomStatUnsafe(TextFile.ElectricStack) * 0.33f;
-                            damage *= 1f + owner.GetCustomStatUnsafe(TextFile.ElectricLuck) * 0.01f;
-                            damage *= 1f + DirectWeaponDamage * 0.01f;
+                            damage *= owner.GetStatMultiplier(TextFile.ElectricLuck);
+                            damage *= owner.DirectWeaponDamageMultiplier();
 
                             bool NoAmmo = false;
                             if (MarkStabilizationEffect.TryGetValue(owner, out int Value) && Value >= 5)
@@ -5051,35 +4936,23 @@ namespace SPMod
                         }//炎枪
                     }
                 }
-                if (DirectWeaponDamage != 0)
-                {
-                    damage *= 1f + DirectWeaponDamage * 0.01f;
-                    swingMultiplier *= 1f + DirectWeaponDamage * 0.01f;
-                }
-                if (MeleeDamage != 0)
-                {
-                    damage *= 1f + MeleeDamage * 0.01f;
-                    swingMultiplier *= 1f + MeleeDamage * 0.01f;
-                }
                 return true;
             }
         }
 
-        [HarmonyPatch(typeof(NewWeaponFireData_SpecialProjectile))]
-        public static class NewWeaponFireData_SpecialProjectile_Patches
+        public sealed class NewWeaponFireData_SpecialProjectile_Patches : ISpecialProjectileFireModifier
         {
-            [HarmonyPatch("InstantiateProjectile")]
-            [HarmonyPrefix]
-            static bool InstantiateProjectile(NewWeaponFireData_SpecialProjectile __instance, ref float damage, ref float swingMultiplier, string damageId, ref UnitAvatar owner, ref Vector2 motionFrom, ref Vector2 motionTo, ref Action<int, ProjectileBase> onCreateAttack)
+            public bool InstantiateProjectile(NewWeaponFireData_SpecialProjectile __instance, ref float damage, ref float swingMultiplier, string damageId, ref UnitAvatar owner, ref Vector2 motionFrom, ref Vector2 motionTo, ref Action<int, ProjectileBase> onCreateAttack, WeaponAttackInfo AttackInfo)
             {
                 if (owner == null) return true;
 
                 string TName = __instance.name.Replace("(Clone)", "");
-                if (ModConfig.Instance.DebugLoggingWeapon)
+                if (ToolBoxConfig.Instance.DebugWeapon)
                     LogInfoWeapon($"[NewWeaponFireData_SpecialProjectile]被调用 ID:{TName} 攻击倍率{__instance.damageMultiplier} 攻击伤害{damage}");
                 if(ModConfig.Instance.EnableWeaponModifier)
                 {
-                    if (owner.GetWeaponTypeAndData(out int Type, out (string AttackType, int Idx) Data))
+                    int Type = AttackInfo.WeaponId;
+                    if (Type >= 0)
                     {
                         if (Type == SolisBraca)
                         {
@@ -5091,12 +4964,6 @@ namespace SPMod
                             swingMultiplier = Mult * AdditionalDamage;
                         }//阳棍
                     }
-                }
-                int Value = owner.GetCustomStatUnsafe(TextFile.DirectWeaponDamage);
-                if (Value > 0)
-                {
-                    damage *= 1f + Value * 0.01f;
-                    swingMultiplier *= 1f + Value * 0.01f;
                 }
                 return true;
             }
@@ -5110,7 +4977,7 @@ namespace SPMod
             static bool InstantiateProjectile_Prefix(NewWeaponFireData_Summon __instance, ref float damage, UnitAvatar owner)
             {
                 if (owner == null) return true;
-                if (owner.IsWeapon(Lazarion))
+                if (owner.IsModWeapon(Lazarion))
                 {
                     int AddCount = 0;
                     if (owner.GetCustomStatUnsafe(TextFile.PhysicalDamage) > 60)

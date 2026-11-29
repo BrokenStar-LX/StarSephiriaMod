@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace SPMod.ModContent
 {
@@ -49,8 +49,7 @@ namespace SPMod.ModContent
                     UnitAvatar Player = NetworkAvatar;
                     if (Player.Inventory)
                     {
-                        ComboEffectBase comboEffectBase = Player.Inventory.FindComboEffect("FLAMESWORD");
-                        if (comboEffectBase != null && comboEffectBase is ComboEffect_FlameSword comboEffect_FlameSword)
+                        if (Player.GetComboEffect<ComboEffect_FlameSword>(TextFile.Combo_FlameSword) is ComboEffect_FlameSword comboEffect_FlameSword)
                         {
                             UnitAvatar Target = PlayerInputController.SearchTargetNearestPoint(Player, Player.transform.position, 60f);
                             if (Target != null)

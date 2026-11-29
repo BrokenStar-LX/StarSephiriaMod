@@ -31,7 +31,7 @@ namespace SPMod.ModContent
 
         private static float GetAttackSpeedMult(UnitAvatar? avatar)
         {
-            float Speed = avatar != null ? avatar.GetCustomStatUnsafe(TextFile.WindSwordSpeed) : 0f;
+            float Speed = avatar != null ? avatar.GetCustomStatUnsafe(ModText.WindSwordSpeed) : 0f;
             return Mathf.Max(0.1f, 1f + Speed * 0.01f);
         }
 
@@ -101,7 +101,7 @@ namespace SPMod.ModContent
             Charm_WindSword? WindSword = NetworkAvatar.FindPlayerCharm<Charm_WindSword>();
             if (WindSword == null) return;
 
-            int ExtraCount = Mathf.Max(0, NetworkAvatar.GetCustomStatUnsafe(TextFile.WindSwordCount));
+            int ExtraCount = Mathf.Max(0, NetworkAvatar.GetCustomStatUnsafe(ModText.WindSwordCount));
             int ExtraAttacks = ExtraCountPerAttack > 0 ? ExtraCount / ExtraCountPerAttack : 0;
             if (!WindSword.TriggerPhantomAttack(target)) return;
             if (ExtraAttacks > 0)
@@ -118,7 +118,7 @@ namespace SPMod.ModContent
         private void OnSpecialAttackHit(CombatBehaviour victim, DamageInstance damage, ProjectileBase projectile)
         {
             if (!IsEffectEnabled || NetworkAvatar == null) return;
-            int Charges = Mathf.Max(0, NetworkAvatar.GetCustomStatUnsafe(TextFile.WindPivotEffect));
+            int Charges = Mathf.Max(0, NetworkAvatar.GetCustomStatUnsafe(ModText.WindPivotEffect));
             if (Charges <= 0 || Cooldown.Ratio >= 1f) return;
             float Weight = this.GetWeaponWeight();
             if (Weight <= 0f) return;

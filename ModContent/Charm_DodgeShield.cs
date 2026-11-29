@@ -1,4 +1,4 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using Mirror;
 using Newtonsoft.Json;
 using SPMod.Tool;
@@ -84,7 +84,7 @@ namespace SPMod.ModContent
             base.OnUpdate();
             if (CooldownTimer.Update(Time.deltaTime))
             {
-                float Value = NetworkAvatar.GetCustomStatUnsafe(TextFile.Evasion) * 0.01f;
+                float Value = NetworkAvatar.GetStatPercent(TextFile.Evasion);
                 Value -= AddValue;
                 Value *= DodgeToShieldByLevel.SafeRandomAccess(CurrentLevelToIdx()) * 0.01f;
                 Value += BaseShieldByLevel.SafeRandomAccess(CurrentLevelToIdx());

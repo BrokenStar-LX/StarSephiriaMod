@@ -45,7 +45,7 @@ namespace SPMod.ModContent
         {
             if (NetworkAvatar)
             {
-                int Value = NetworkAvatar.GetCustomStatUnsafe(TextFile.TelescopeCount);
+                int Value = NetworkAvatar.GetCustomStatUnsafe(ModText.TelescopeCount);
                 if (Value > 0)
                 {
                     EffectInstance3 = StatusDatabase.CreateStatusEntity("PLANET_ATTACK_SPEED", Value * SpeedbyLevel.SafeRandomAccess(CurrentLevelToIdx()));
@@ -120,7 +120,7 @@ namespace SPMod.ModContent
             LoadDamage();
             ReAttackSpeed();
             LoadAttackSpeed();
-            NetworkAvatar?.AddCustomStatUnsafe(TextFile.TelescopeCount, 1);
+            NetworkAvatar?.AddCustomStatUnsafe(ModText.TelescopeCount, 1);
             BroadcastValues();
         }
 
@@ -129,7 +129,7 @@ namespace SPMod.ModContent
             base.OnDisabledEffect();
             ReDamage();
             ReAttackSpeed();
-            NetworkAvatar?.AddCustomStatUnsafe(TextFile.TelescopeCount, -1);
+            NetworkAvatar?.AddCustomStatUnsafe(ModText.TelescopeCount, -1);
             BroadcastValues();
         }
 
@@ -140,7 +140,7 @@ namespace SPMod.ModContent
             {
                 ReDamage();
                 LoadDamage();
-                int Value = NetworkAvatar.GetCustomStatUnsafe(TextFile.TelescopeCount);
+                int Value = NetworkAvatar.GetCustomStatUnsafe(ModText.TelescopeCount);
                 if (Value != AttackAdd)
                 {
                     ReAttackSpeed();

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -36,26 +36,26 @@ namespace SPMod.Tool
                         {
                             text += string.Format(Tools.GetLocalization("UI_Buff_PassiveCooldown"), time.time * (1f - time.Ratio));
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.WinterSmithsDraftblade, WeaponIDs.SilenceofEverfrost, WeaponIDs.FragmentofNastrond)
+                        if (Player.IsModWeaponUseNet(WeaponIDs.WinterSmithsDraftblade, WeaponIDs.SilenceofEverfrost, WeaponIDs.FragmentofNastrond)
                             && WeaponPatch.DraftbladeAttack.TryGetValue(Player, out Timer tim2))
                         {
                             text += string.Format(Tools.GetLocalization("UI_Buff_DraftbladeEffect"), tim2.time * (1f - tim2.Ratio));
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.SilenceofEverfrost))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.SilenceofEverfrost))
                         {
                             if (WeaponPatch.SilenceofEverfrostAttack.TryGetValue(Player, out int Stack2))
                                 text += string.Format(Tools.GetLocalization("UI_Buff_EverfrostSpecialAttack"), Stack2);
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.Minimalism, WeaponIDs.TheSecond, WeaponIDs.BlackIronHalberd))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.Minimalism, WeaponIDs.TheSecond, WeaponIDs.BlackIronHalberd))
                         {
                             if (WeaponPatch.MinimalismDashAttack.TryGetValue(Player, out int Stack3))
                                 text += string.Format(Tools.GetLocalization("UI_Buff_MinimalismStack"), Stack3);
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.Heidi) && WeaponPatch.HeidiDashAttack.TryGetValue(Player, out int HeidiDash))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.Heidi) && WeaponPatch.HeidiDashAttack.TryGetValue(Player, out int HeidiDash))
                         {
                             text += string.Format(Tools.GetLocalization("UI_Buff_HeidiResidualHeat"), HeidiDash);
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.RuadhsleaSpear))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.RuadhsleaSpear))
                         {
                             if (WeaponPatch.RuadhsleaSpearTime.TryGetValue(Player, out Timer Buff) &&
                                 WeaponPatch.RuadhsleaSpearBuff.TryGetValue(Player, out int BuffStack) && BuffStack > 0)
@@ -64,44 +64,44 @@ namespace SPMod.Tool
                                 text += string.Format(Tools.GetLocalization("UI_Buff_RuadhsleaDamageTime"), (1f - Buff.Ratio) * Buff.time);
                             }
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.YuisShortDagger))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.YuisShortDagger))
                         {
                             if (WeaponPatch.YuisShortDaggerMagic.TryGetValue(Player, out int Value))
                             {
                                 text += string.Format(Tools.GetLocalization("UI_Buff_YuisShortDaggerMagic"), Value);
                             }
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.FiaolasJudgmentStaff))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.FiaolasJudgmentStaff))
                         {
                             if (WeaponPatch.FiaolasJudgmentStaffBuff.TryGetValue(Player, out Timer Buff) && Buff.Ratio < 1f)
                             {
                                 text += string.Format(Tools.GetLocalization("UI_Buff_FiaolasJudgmentStaff"), (1f - Buff.Ratio) * Buff.time);
                             }
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.FrozenSmelt))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.FrozenSmelt))
                         {
                             if (WeaponPatch.FrozenSmeltEffect.TryGetValue(Player, out int Buff))
                             {
                                 text += string.Format(Tools.GetLocalization("UI_Buff_FrozenSmelt"), Buff);
                             }
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.LightningsWrath))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.LightningsWrath))
                         {
                             if (WeaponPatch.LightningsWrathEffect.TryGetValue(Player, out int Buff))
                             {
                                 text += string.Format(Tools.GetLocalization("UI_Buff_LightningsWrath"), Buff);
                             }
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.GlacialBlade))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.GlacialBlade))
                         {
                             if (WeaponPatch.GlacialBladeEffect.TryGetValue(Player, out Timer Buff) && Buff.Ratio < 1f)
                             {
                                 text += string.Format(Tools.GetLocalization("UI_Buff_GlacialBlade"), (1f - Buff.Ratio) * Buff.time);
                             }
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.ScaleOfTheAstralSea))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.ScaleOfTheAstralSea))
                         {
-                            int Value = Player.GetCustomStatUnsafe(TextFile.ScaleOfTheAstralSeaEffect);
+                            int Value = Player.GetCustomStatUnsafe(ModText.ScaleOfTheAstralSeaEffect);
                             if (Value > 0) text += string.Format(Tools.GetLocalization("UI_Buff_ScaleOfTheAstralSea"), Value);
                         }
 
@@ -110,7 +110,7 @@ namespace SPMod.Tool
                     }
                     if (CustomText3 != null)
                     {
-                        if (StarSephiriaPatches.DisplayCustomStats && Player)
+                        if (ToolBoxDebug.DisplayCustomStats && Player)
                         {
                             string AllCustomStats = "";
                             AllCustomStats += $"玩家: {Player.Name} (按小键盘↑↓←→控制位置)";

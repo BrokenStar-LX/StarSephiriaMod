@@ -1,4 +1,4 @@
-﻿using Mirror;
+using Mirror;
 using SPMod.Tool;
 using System;
 using UnityEngine;
@@ -24,7 +24,7 @@ namespace SPMod.ModContent
                 text = CalculateDamage(this).ToString("#0");
             return
             [
-                new("Damage", text, EffectConstant.WeaponColor),
+                new("Damage", text, WeaponColor),
                 new("Mult", MultByLevel.SafeRandomAccess(LevelToIdx(level)).ToString() + "%", GetPositiveColor(virtualLevelOffset)),
             ];
         }
@@ -172,7 +172,7 @@ namespace SPMod.ModContent
         public float GetDamage(UnitAvatar avatar)
         {
             float Damage = 200 + Tools.BaseStatToMax(avatar) * MultByLevel.SafeRandomAccess(CurrentLevelToIdx()) * 0.01f;
-            Damage *= 1f + avatar.GetCustomStatUnsafe(TextFile.MPSkillDamage) * 0.01f;
+            Damage *= avatar.GetStatMultiplier(TextFile.MPSkillDamage);
             Damage *= 1f + (avatar.MaxMp - avatar.MP) * 0.005f;
             return Damage;
         }

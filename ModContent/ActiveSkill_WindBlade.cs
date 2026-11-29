@@ -12,7 +12,7 @@ namespace SPMod.ModContent
         public string relatedDamage = "WindDamage";
         public float[] damagePercentByLevel = [70f, 105f, 140f, 175f, 210f];
         public float externalForcePower = 1f;
-        public EDamageElementalType elementalType = EffectConstant.Wind;
+        public EDamageElementalType elementalType = ModElements.Wind;
         public float fireInterval = 0.05f;
 
         private float calculatedDamage;
@@ -26,12 +26,12 @@ namespace SPMod.ModContent
         {
             base.OnStartMagic();
             float damage = defaultDamageByLevel.SafeRandomAccess(Level) + NetworkCaster.GetCustomStat(relatedDamage) * damagePercentByLevel.SafeRandomAccess(Level) * 0.01f;
-            damage += damage * (NetworkCaster.GetCustomStat(ECustomStat.MagicDamageBonus) * 0.01f);
+            damage *= NetworkCaster.GetStatMultiplier(ECustomStat.MagicDamageBonus);
             damage += damage * (MpSkillDamage * 0.01f);
             if (Cost > 0)
             {
                 float costRatio = Cost / 10f;
-                damage += damage * (costRatio * (NetworkCaster.GetCustomStatUnsafe("MAGICMP") * 0.01f));
+                damage *= 1f + costRatio * NetworkCaster.GetStatPercent("MAGICMP");
             }
             calculatedDamage = damage * power;
 

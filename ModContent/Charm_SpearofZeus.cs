@@ -1,4 +1,4 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using Mirror;
 using SPMod.Tool;
 using System;
@@ -37,12 +37,12 @@ namespace SPMod.ModContent
                 Damage = CalculateDamage(this).ToString("#0");
             return
             [
-                new("Time", Time, EffectConstant.CooldownColor),
-                new("Down", Down, EffectConstant.CooldownColor),
+                new("Time", Time, CooldownColor),
+                new("Down", Down, CooldownColor),
                 new("Stat", Status, Color.white),
                 new("Mult", Mult + "%", GetPositiveColor(virtualLevelOffset)),
                 new("Base", Base, GetPositiveColor(virtualLevelOffset)),
-                new("Damage", Damage, EffectConstant.WeaponColor),
+                new("Damage", Damage, WeaponColor),
             ];
         }
 
@@ -173,7 +173,7 @@ namespace SPMod.ModContent
             float Damage = (NetworkAvatar.GetCustomStatUnsafe(flag ? TextFile.FireDamage : TextFile.IceDamage) + NetworkAvatar.GetCustomStatUnsafe(TextFile.LightningDamage));
             float Mult = MultByLevel.SafeRandomAccess(CurrentLevelToIdx()) * 0.01f;
             Mult *= avatar.GetDarkCloudMultiplier();
-            Mult *= 1f + avatar.GetCustomStatUnsafe(TextFile.FrostRelicDamage) * 0.01f;
+            Mult *= avatar.GetStatMultiplier(TextFile.FrostRelicDamage);
             return Base + Damage * Mult + CharmPatch.FrostRelicAddMult(avatar);
         }
 

@@ -1,4 +1,4 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using Mirror;
 using SPMod.Tool;
 using System.Reflection;
@@ -18,7 +18,7 @@ namespace SPMod.ModContent
             get
             {
                 if (NetworkAttacker)
-                    return 4 + NetworkAttacker.GetCustomStatUnsafe(TextFile.WindErosionCount);
+                    return 4 + NetworkAttacker.GetCustomStatUnsafe(ModText.WindErosionCount);
                 return 4;
             }
         }
@@ -30,7 +30,7 @@ namespace SPMod.ModContent
             {
                 return 1f;
             }
-            return Player.GetCustomStatUnsafe(TextFile.WindDamage) * 0.24f * Player.GetWindErosionMultiplier();
+            return Player.GetCustomStatUnsafe(ModText.WindDamage) * 0.24f * Player.GetWindErosionMultiplier();
         }
 
         public void DownWindErosionStack()
@@ -64,16 +64,16 @@ namespace SPMod.ModContent
             if (NetworkAttacker && NetworkTarget && !NetworkTarget.IsDead)
             {
                 if (!NetworkAttacker.IsInBattle) return;
-                float Mult = NetworkAttacker.GetCustomStatUnsafe(TextFile.WindErosionDot) * 0.01f;
+                float Mult = NetworkAttacker.GetStatPercent(ModText.WindErosionDot);
                 if (Mult <= 0) return;
 
                 if (TickTimer.Update(Time.deltaTime))
                 {
-                    float Value = NetworkAttacker.GetCustomStatUnsafe(TextFile.WindDamage) * Mult;
+                    float Value = NetworkAttacker.GetCustomStatUnsafe(ModText.WindDamage) * Mult;
                     string TickDamageId = "[Star's Sephiria Mod]AtmosClock";
                     DamageInstance damage = DamageInstance.GetDamage(NetworkAttacker, TickDamageId, NetworkTarget.transform.position, -1, Value,
                         EDamageType.Slice, EDamageFromType.None, Vector2.zero, 0, 0f);
-                    damage.elementalType = EffectConstant.Wind;
+                    damage.elementalType = ModElements.Wind;
                     NetworkTarget.ApplyDamage(damage);
                 }
             }
@@ -96,16 +96,16 @@ namespace SPMod.ModContent
             if (NetworkTarget == null) return;
             if (NetworkAttacker == null) return;
             if (NetworkTarget.IsDead) return;
-            float Mult = NetworkAttacker.GetCustomStatUnsafe(TextFile.WindErosionOverFlow) * 0.01f;
+            float Mult = NetworkAttacker.GetStatPercent(ModText.WindErosionOverFlow);
             if (Mult <= 0) return;
             float Dam = GetWindErosionDamage(NetworkAttacker) * MaxDamageCount * Mult;
-            Dam += NetworkAttacker.GetCustomStatUnsafe(TextFile.WindErosionOverFlowBase);
+            Dam += NetworkAttacker.GetCustomStatUnsafe(ModText.WindErosionOverFlowBase);
             if (Dam <= 0) return;
 
             string OverFlowDamageId = "[Star's Sephiria Mod]WindSail";
             DamageInstance damage = DamageInstance.GetDamage(NetworkAttacker, OverFlowDamageId, NetworkTarget.transform.position, -1, Dam,
                 EDamageType.ElementalEffectDamage, EDamageFromType.None, Vector2.zero, 0, 0f);
-            damage.elementalType = EffectConstant.Wind;
+            damage.elementalType = ModElements.Wind;
             NetworkTarget.ApplyDamage(damage);
             PlayOverFlowFx();
         }
@@ -118,14 +118,14 @@ namespace SPMod.ModContent
                 ? NetworkTarget.transform.position + new Vector3(0f, NetworkTarget.TopdownActor.size.y * 0.5f)
                 : NetworkTarget.transform.position;
 
-            if (isClient) ModuleComponents.ModFxPool.Spawn("WindSail_Explosion", Pos, FxOwnerIndex());
+            if (isClient) ModFxPool.Spawn("WindSail_Explosion", Pos, FxOwnerIndex());
             ModNetwork.SendEvent(netId, FxWindSailExplosion, Pos);
         }
 
         public void OnClientEvent(byte Event, Vector3 Pos, string S1, string S2)
         {
             if (isServer) return;
-            if (Event == FxWindSailExplosion) ModuleComponents.ModFxPool.Spawn("WindSail_Explosion", Pos, FxOwnerIndex());
+            if (Event == FxWindSailExplosion) ModFxPool.Spawn("WindSail_Explosion", Pos, FxOwnerIndex());
         }
 
         private int FxOwnerIndex()
@@ -140,18 +140,18 @@ namespace SPMod.ModContent
             if (NetworkTarget.IsDead) return;
             if (damage.origin == NetworkAttacker)
             {
-                if (damage.IsSameElementalType(EffectConstant.Wind) && damage.damageType != EDamageType.ElementalEffectDamage)
+                if (damage.IsSameElementalType(ModElements.Wind) && damage.damageType != EDamageType.ElementalEffectDamage)
                 {
                     float Dam = GetWindErosionDamage(NetworkAttacker);
                     if (Dam <= 0) return;
 
                     int MaxStack = 1;
-                    if (NetworkAttacker.GetCustomStatUnsafe(TextFile.WindErosionLuck) > Random.Range(0, 100)) MaxStack += 1;
+                    if (NetworkAttacker.GetCustomStatUnsafe(ModText.WindErosionLuck) > Random.Range(0, 100)) MaxStack += 1;
                     for (int i = 0; i < MaxStack; i++)
                     {
                         DamageInstance New = DamageInstance.GetDamage(NetworkAttacker, damageId, NetworkTarget.transform.position, -1, Amplified * Dam, EDamageType.ElementalEffectDamage, EDamageFromType.None, Vector2.zero, 0, 0f);
-                        New.elementalType = EffectConstant.Wind;
-                        New.criticalDamageRate += NetworkAttacker.GetCustomStatUnsafe(TextFile.WindErosionCritDamage);
+                        New.elementalType = ModElements.Wind;
+                        New.criticalDamageRate += NetworkAttacker.GetCustomStatUnsafe(ModText.WindErosionCritDamage);
                         NetworkTarget.ApplyDamage(New);
                     }
                     DownWindErosionStack();

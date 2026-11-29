@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -194,7 +194,7 @@ namespace SPMod.ModContent
             }
             // 单把剑的攻击间隔 = CooldownTimer / 攻速倍率
             float TextTime = CooldownTimer.time / GetAttackSpeedMult(avatar);
-            float Mult = BaseMult + avatar.GetCustomStatUnsafe(TextFile.WindSwordMult);
+            float Mult = BaseMult + avatar.GetCustomStatUnsafe(ModText.WindSwordMult);
             string text = "0";
             if (IsEffectEnabled)
                 text = CalculateDamage(this).ToString("#0");
@@ -203,7 +203,7 @@ namespace SPMod.ModContent
                 new("Damage", text,  PositiveColor),
                 new("Mult", Mult.ToString("#0") + "%",  PositiveColor),
                 new("Count", GetSwordCount(avatar).ToString(),  PositiveColor),
-                new("Time", TextTime.ToString("#0.##"),  EffectConstant.CooldownColor),
+                new("Time", TextTime.ToString("#0.##"),  CooldownColor),
                 new("Effect", string.Join("\n", EffectLines),  Color.white),
             ];
         }
@@ -235,9 +235,9 @@ namespace SPMod.ModContent
         public static SwordForm GetForm(UnitAvatar? avatar)
         {
             if (avatar == null) return SwordForm.Normal;
-            if (avatar.GetCustomStatUnsafe(TextFile.WindSwordGreatSword) > 0) return SwordForm.RagingTide;
-            if (avatar.GetCustomStatUnsafe(TextFile.WindSwordTurbulence) > 0) return SwordForm.Turbulence;
-            if (avatar.GetCustomStatUnsafe(TextFile.WindSwordSpiritDraw) > 0) return SwordForm.SpiritDraw;
+            if (avatar.GetCustomStatUnsafe(ModText.WindSwordGreatSword) > 0) return SwordForm.RagingTide;
+            if (avatar.GetCustomStatUnsafe(ModText.WindSwordTurbulence) > 0) return SwordForm.Turbulence;
+            if (avatar.GetCustomStatUnsafe(ModText.WindSwordSpiritDraw) > 0) return SwordForm.SpiritDraw;
             return SwordForm.Normal;
         }
 
@@ -278,7 +278,7 @@ namespace SPMod.ModContent
         public int GetSwordCount(UnitAvatar? avatar)
         {
             if (GetForm(avatar) == SwordForm.RagingTide) return 1;
-            int Bonus = avatar != null ? avatar.GetCustomStatUnsafe(TextFile.WindSwordCount) : 0;
+            int Bonus = avatar != null ? avatar.GetCustomStatUnsafe(ModText.WindSwordCount) : 0;
             return Mathf.Max(1, AttackCount + Bonus);
         }
 
@@ -313,14 +313,14 @@ namespace SPMod.ModContent
         /// <summary>攻击速度倍率：WindSwordSpeed 每 1 点加快 1%，负值同样生效（倍率最低 10%）。</summary>
         public float GetAttackSpeedMult(UnitAvatar? avatar)
         {
-            float Speed = avatar != null ? avatar.GetCustomStatUnsafe(TextFile.WindSwordSpeed) : 0f;
+            float Speed = avatar != null ? avatar.GetCustomStatUnsafe(ModText.WindSwordSpeed) : 0f;
             return Mathf.Max(0.1f, 1f + Speed * 0.01f);
         }
 
         /// <summary>攻击范围倍率：WindSwordRange 每 1 点放大 1%，同时作用于特效大小和判定范围。</summary>
         public float GetRangeMult(UnitAvatar? avatar)
         {
-            float Range = avatar != null ? avatar.GetCustomStatUnsafe(TextFile.WindSwordRange) : 0f;
+            float Range = avatar != null ? avatar.GetCustomStatUnsafe(ModText.WindSwordRange) : 0f;
             return 1f + Mathf.Max(0f, Range) * 0.01f;
         }
 
@@ -330,7 +330,7 @@ namespace SPMod.ModContent
             float Range = 0f;
             if (avatar != null)
                 Range = Mathf.Max(0f, avatar.GetCustomStatUnsafe(TextFile.WeaponRange))
-                      + Mathf.Max(0f, avatar.GetCustomStatUnsafe(TextFile.WindSwordRange));
+                      + Mathf.Max(0f, avatar.GetCustomStatUnsafe(ModText.WindSwordRange));
             return 1f + Range * 0.01f;
         }
 
@@ -629,9 +629,9 @@ namespace SPMod.ModContent
         /// <summary>单把风之刃的基础伤害（未乘攻击倍率）。</summary>
         public float GetDamage(UnitAvatar avatar)
         {
-            float Value = avatar.GetCustomStatUnsafe(TextFile.WindDamage);
-            float Base = (BaseMult + avatar.GetCustomStatUnsafe(TextFile.WindSwordMult)) * 0.01f;
-            float Mult = 1f + avatar.GetCustomStatUnsafe(TextFile.WindSwordDamage) * 0.01f;
+            float Value = avatar.GetCustomStatUnsafe(ModText.WindDamage);
+            float Base = (BaseMult + avatar.GetCustomStatUnsafe(ModText.WindSwordMult)) * 0.01f;
+            float Mult = avatar.GetStatMultiplier(ModText.WindSwordDamage);
             return Value * Base * Mult;
         }
 
@@ -869,7 +869,7 @@ namespace SPMod.ModContent
             float Mult = 0.5f + 0.01f * (Avatar.GetCustomStatUnsafe(TextFile.AttackSpeed) / 3f);
             float Damage = CalculateDamage(this) * Mult;
             Damage *= Avatar.GetSpecialAttackMultiplier(true, false, false);
-            Damage *= 1f + 0.1f * Avatar.GetCustomStatUnsafe(TextFile.ScoreCount);
+            Damage *= 1f + 0.1f * Avatar.GetCustomStatUnsafe(ModText.ScoreCount);
 
             // 子弹实体挂在地面位置，用 height 抬高到剑所在的视觉高度，避免判定整体上移
             Vector3 PlayerPos = Avatar.transform.position;
@@ -888,11 +888,11 @@ namespace SPMod.ModContent
             Bullet? Projectile = Bullet.Pool.Spawn(Template, GroundPos, true, EDamageFromType.DirectAttack,
                 "[Star's Sephiria Mod]WindSpiritArrow", Damage, 0, 0f, Avatar,
                 Avatar.GetHostileFactionLayers(EDamageFromType.DirectAttack), Height,
-                GroundPos, GroundPos + (Vector3)(LaunchDir * 2f), null, null, 0f, EffectConstant.Wind);
+                GroundPos, GroundPos + (Vector3)(LaunchDir * 2f), null, null, 0f, ModElements.Wind);
             if (Projectile == null) return;
 
             Projectile.swingId = "[Star's Sephiria Mod]WindSpiritArrow";
-            int Crit = Avatar.GetCustomStatUnsafe(TextFile.WindSwordCritDamage);
+            int Crit = Avatar.GetCustomStatUnsafe(ModText.WindSwordCritDamage);
             if (Crit != 0) Projectile.additionalCriticalDamageRate += Crit;
 
             if (Projectile.MoveModule is BulletMoveModule_LightArrow LightArrow)
@@ -1009,11 +1009,11 @@ namespace SPMod.ModContent
         public float GetRagingTideDamage()
         {
             if (NetworkAvatar == null) return 0f;
-            int Extra = Mathf.Max(0, NetworkAvatar.GetCustomStatUnsafe(TextFile.WindSwordCount));
+            int Extra = Mathf.Max(0, NetworkAvatar.GetCustomStatUnsafe(ModText.WindSwordCount));
             float Damage = CalculateDamage(this) * RagingTideDamageMult * (1f + RagingTideCountBonus * Extra);
             Damage *= NetworkAvatar.GetBasicAttackMultiplier(IncludeWeaponDamage: true);
-            Damage *= 1f + NetworkAvatar.GetCustomStatUnsafe(TextFile.WeaponDamageBonus) * 0.01f;
-            Damage *= 1f + NetworkAvatar.GetCustomStatUnsafe(TextFile.LastBasicAttackDamage) * 0.01f;
+            Damage *= NetworkAvatar.GetStatMultiplier(TextFile.WeaponDamageBonus);
+            Damage *= NetworkAvatar.GetStatMultiplier(TextFile.LastBasicAttackDamage);
 
             Charm_IncreaseLastAttackDamage_SwordAndShield? LastDamage = NetworkAvatar.FindPlayerCharm<Charm_IncreaseLastAttackDamage_SwordAndShield>();
             if (LastDamage != null)
@@ -1133,8 +1133,8 @@ namespace SPMod.ModContent
         {
             if (NetworkAvatar == null || Enemy == null || Enemy.IsDead) return;
             DamageInstance Dam = DamageInstance.GetDamage(NetworkAvatar, DamageId, Enemy.transform.position, 4294967295L, Damage, EDamageType.Slice, FromType, Dir, 0, 0f);
-            Dam.elementalType = EffectConstant.Wind;
-            Dam.criticalDamageRate += NetworkAvatar.GetCustomStatUnsafe(TextFile.WindSwordCritDamage);
+            Dam.elementalType = ModElements.Wind;
+            Dam.criticalDamageRate += NetworkAvatar.GetCustomStatUnsafe(ModText.WindSwordCritDamage);
             Dam.criticalChancePercent += CritChance;
             Dam.flag = Flag;
             Enemy.ApplyDamage(Dam);

@@ -1,4 +1,4 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using SPMod.Tool;
 using System.Reflection;
 
@@ -37,7 +37,7 @@ namespace SPMod.ModContent
             {
                 if (UnityEngine.Random.Range(0f, 100f) > ChanceByLevel.SafeRandomAccess(CurrentLevelToIdx())) return;
 
-                float DamageMult = 1f + NetworkAvatar.GetCustomStatUnsafe(TextFile.DebuffDuration) * 0.01f;
+                float DamageMult = NetworkAvatar.GetStatMultiplier(TextFile.DebuffDuration);
                 foreach (CharacterDebuff DeBuff in avatar.Debuffs)
                 {
                     if (DeBuff is CharacterDebuff_Electric Electric)

@@ -180,107 +180,6 @@ namespace SPMod
             }
         }
 
-        [HarmonyPatch(typeof(UI_StatsPanel))]
-        public static class UI_StatsPanel_Patch
-        {
-            [HarmonyPatch("Connect")]
-            [HarmonyPostfix]
-            static void Connect_Postfix(UI_StatsPanel __instance, GameObject playerObject)
-            {
-                if (playerObject.TryGetComponent<AvatarStatsHooker>(out AvatarStatsHooker Hooker))
-                {
-                    UI_StatusTooltipOpener? Exists = __instance.statElements.FirstOrDefault(x => x.statHookID == TextFile.WindDamage);
-                    if (Exists != null) { Exists.SetAvatar(Hooker); return; }
-                    UI_StatusTooltipOpener? Template = __instance.statElements.FirstOrDefault(x => x.statHookID == "LIGHTNING_DAMAGE");
-                    if (Template == null) return;
-
-                    GameObject Clone = Object.Instantiate(Template.gameObject, Template.transform.parent);
-                    Clone.name = "StatRow_WindDamage";
-                    Clone.transform.SetSiblingIndex(Template.transform.GetSiblingIndex() + 1);
-
-                    if (Clone.transform is RectTransform CloneRect)
-                    {
-                        List<RectTransform> Group = [CloneRect];
-                        foreach (UI_StatusTooltipOpener Row in __instance.statElements)
-                        {
-                            if (Row.transform.parent != Template.transform.parent) continue;
-                            if (!ElementHooks.Contains(Row.statHookID)) continue;
-                            if (Row.transform is not RectTransform RowRect) continue;
-                            if (Group.Contains(RowRect)) continue; // 面板里同一行可能在数组中出现两次
-                            Group.Add(RowRect);
-                        }
-                        Group.Sort((A, B) => A.GetSiblingIndex().CompareTo(B.GetSiblingIndex()));
-                        if (Group.Count > 1)
-                        {
-                            Vector2 First = Group[0].anchoredPosition;
-                            Vector2 Last = Group[^1].anchoredPosition;
-                            Vector2 Dir = (Last - First).normalized;
-                            bool Horizontal = Mathf.Abs(Last.x - First.x) >= Mathf.Abs(Last.y - First.y);
-                            float Extent = Group.Max(R => Horizontal ? R.rect.width : R.rect.height);
-
-                            Vector2 Center = (First + Last) * 0.5f;
-                            float HalfSpan = (Last - First).magnitude * 0.5f;
-                            if (Template.transform.parent is RectTransform Container)
-                            {
-                                float ContainerSize = Horizontal ? Container.rect.width : Container.rect.height;
-                                if (ContainerSize > 0f) HalfSpan = Mathf.Max((ContainerSize - Extent) * 0.5f, 0f);
-                            }
-                            float Step = HalfSpan * 2f / (Group.Count - 1);
-                            for (int i = 0; i < Group.Count; i++)
-                                Group[i].anchoredPosition = Center + Dir * (-HalfSpan + Step * i);
-                        }
-                    }
-
-                    UI_StatusTooltipOpener Opener = Clone.GetComponent<UI_StatusTooltipOpener>();
-                    Opener.statHookID = TextFile.WindDamage;
-                    Opener.statKeyword = $"WindDamage";
-                    KeywordEntity WindKeyword = KeywordDatabase.GetEntity($"WindDamage");
-                    KeywordEntity? LightningKeyword = KeywordDatabase.GetEntity("LightningDamage");
-                    Sprite? LightIcon = LightningKeyword?.keywordImage;
-                    Image[] Icons = Opener.GetComponentsInChildren<Image>(true);
-                    Image? Icon = Icons.FirstOrDefault(I => I.sprite != null && I.sprite == LightIcon) ?? Icons.FirstOrDefault(I => I.sprite != null);
-                    if (Icon != null && WindKeyword != null && WindKeyword.keywordImage != null) Icon.sprite = WindKeyword.keywordImage;
-
-                    Opener.applySignColor = false;
-                    Opener.statusValueText.color = EffectConstant.WindColor;
-
-                    __instance.statElements = __instance.statElements.Append(Opener).ToArray();
-                    Opener.SetAvatar(Hooker);
-                }
-            }
-
-            static readonly string[] ElementHooks = ["PHYSICAL_DAMAGE", "FIRE_DAMAGE", "ICE_DAMAGE", "LIGHTNING_DAMAGE"];
-        }
-
-        [HarmonyPatch(typeof(UI_StatusTooltipOpener))]
-        public static class UI_StatusTooltipOpener_Patch
-        {
-            public static FieldInfo hookerField = AccessTools.Field(typeof(UI_StatusTooltipOpener), "hooker");
-
-            [HarmonyPatch("GetKeywords")]
-            [HarmonyPrefix]
-            static bool GetKeywords(UI_StatusTooltipOpener __instance, ref Loc.KeywordValue[] __result)
-            {
-                if (hookerField != null)
-                {
-                    AvatarStatsHooker hooker = (AvatarStatsHooker)hookerField.GetValue(__instance);
-                    if (hooker != null)
-                    {
-                        if (__instance.statHookID == TextFile.WindDamage)
-                        {
-                            __result =
-                            [
-                                new("BASE", hooker.HookStat(TextFile.WindDamage + "_BASE", out _, out _)),
-                                new("AMP", hooker.HookStat(TextFile.WindDamage + "_AMP", out _, out _)),
-                            ];
-                            return false;
-                        }
-                    }
-                }
-                return true;
-            }
-        }
-
         [HarmonyPatch(typeof(UI_CostumePanel))]
         public static class UI_CostumePanel_Patch
         {
@@ -311,14 +210,14 @@ namespace SPMod
                     {
                         string FlavorText = costume.aFlavorText.ToString();
                         bool UseModText = false;
-                        TextFile.LoadText();
+                        ModText.LoadText();
                         if (StarSephiriaMod.CostumeType.TryGetValue(Player.Name, out string useCostume) && useCostume == costume.id)
                         {
                             StarSephiriaMod.CostumeSkinType.TryGetValue(Player.Name, out string skin);
                             string Name = "";
                             if (!string.IsNullOrEmpty(skin) && StarSephiriaMod.CostumeSkinIdToName.TryGetValue(skin, out string FoundName))
                                 Name = FoundName;
-                            if (TextFile.CostumeTextMap.TryGetValue(Name, out string Effect))
+                            if (ModText.CostumeTextMap.TryGetValue(Name, out string Effect))
                             {
                                 FlavorText = Effect;
                                 UseModText = true;
@@ -410,7 +309,7 @@ namespace SPMod
                 {
                     string FlavorText = CostumeEntity.aFlavorText.ToString();
                     bool UseModText = false;
-                    TextFile.LoadText();
+                    ModText.LoadText();
                     string Name = "";
                     if (CostumeSkin != null)
                     {
@@ -418,7 +317,7 @@ namespace SPMod
                         if (!string.IsNullOrEmpty(SkinKey) && StarSephiriaMod.CostumeSkinIdToName.TryGetValue(SkinKey, out string FoundName))
                             Name = FoundName;
                     }
-                    if (TextFile.CostumeTextMap.TryGetValue(Name, out string Effect))
+                    if (ModText.CostumeTextMap.TryGetValue(Name, out string Effect))
                     {
                         FlavorText = Effect;
                         UseModText = true;
@@ -462,8 +361,8 @@ namespace SPMod
             {
                 try
                 {
-                    TextFile.LoadText();
-                    if (TextFile.WeaponTextMap.TryGetValue(enhancementMetadata.enhanced.id, out var value) && ModConfig.Instance.EnableWeaponModifier && value.Item1 != "")
+                    ModText.LoadText();
+                    if (ModText.WeaponTextMap.TryGetValue(enhancementMetadata.enhanced.id, out var value) && ModConfig.Instance.EnableWeaponModifier && value.Item1 != "")
                     {
                         __instance.effectText.text = value.Item1;
                     }
@@ -522,9 +421,9 @@ namespace SPMod
                     bool falg = false;
                     int Stack = 1;
                     string[] ModifyWeaponToopTip = ["", ""];
-                    TextFile.LoadText();
+                    ModText.LoadText();
                     WeaponEntity Orig = weaponEntity;
-                    while (TextFile.WeaponTextMap.TryGetValue(weaponEntity.id, out var value))
+                    while (ModText.WeaponTextMap.TryGetValue(weaponEntity.id, out var value))
                     {
                         falg = true;
                         ModifyWeaponToopTip[Stack] = value.Item1;
@@ -533,7 +432,7 @@ namespace SPMod
                         if (Stack < 0) break;
                         continue;
                     }
-                    if (!TextFile.WeaponTextMap.TryGetValue(weaponEntity.id, out _) && array2.Length <= 1 && ModifyWeaponToopTip[0] == "" && ModifyWeaponToopTip[1] != "")
+                    if (!ModText.WeaponTextMap.TryGetValue(weaponEntity.id, out _) && array2.Length <= 1 && ModifyWeaponToopTip[0] == "" && ModifyWeaponToopTip[1] != "")
                     {
                         ModifyWeaponToopTip[0] = ModifyWeaponToopTip[1];
                     }
@@ -843,9 +742,9 @@ namespace SPMod
             [HarmonyPostfix]
             static void Initialize_Postfix(UI_GameOver_DealLabel __instance, EDamageElementalType elementalType, float value)
             {
-                if (elementalType != EffectConstant.Wind) return;
+                if (elementalType != ModElements.Wind) return;
                 __instance.damageValueText.text = $"<voffset=-1.01><size=10><sprite=\"keyword\" name=KeywordIcon_Wind></size></voffset>{value:0}";
-                __instance.dealRatioImage.color = EffectConstant.WindColor;
+                __instance.dealRatioImage.color = ModElements.WindColor;
             }
         }
 
@@ -859,9 +758,9 @@ namespace SPMod
                 if (spawner == null || data == null) return;
                 AvatarStatsHooker? Hooker = spawner.GetComponent<AvatarStatsHooker>();
                 if (Hooker == null) return;
-                if (data.stats.Any(Stat => Stat != null && Stat.id == TextFile.WindDamage)) return;
-                string Value = Hooker.HookStat(TextFile.WindDamage, out AvatarStatsHooker.EStatValueSign Sign, out _);
-                data.stats.Add(new RunHistoryStatData { id = TextFile.WindDamage, value = Value ?? "", sign = (int)Sign });
+                if (data.stats.Any(Stat => Stat != null && Stat.id == ModText.WindDamage)) return;
+                string Value = Hooker.HookStat(ModText.WindDamage, out AvatarStatsHooker.EStatValueSign Sign, out _);
+                data.stats.Add(new RunHistoryStatData { id = ModText.WindDamage, value = Value ?? "", sign = (int)Sign });
             }
         }
 
@@ -885,13 +784,13 @@ namespace SPMod
 
             private static void EnsureWindColor(UI_RunResultPanel Instance)
             {
-                int WindIndex = (int)EffectConstant.Wind;
+                int WindIndex = (int)ModElements.Wind;
                 Color[]? Colors = Instance.dealColorsByElemental;
                 if (Colors != null && Colors.Length > WindIndex) return;
                 Color[] NewColors = new Color[WindIndex + 1];
                 for (int i = 0; i < NewColors.Length; i++) NewColors[i] = Color.white;
                 if (Colors != null) Array.Copy(Colors, NewColors, Colors.Length);
-                NewColors[WindIndex] = EffectConstant.WindColor;
+                NewColors[WindIndex] = ModElements.WindColor;
                 Instance.dealColorsByElemental = NewColors;
             }
 
@@ -900,7 +799,7 @@ namespace SPMod
                 string[]? Hooks = Instance.elementalHookIds;
                 TextMeshProUGUI[]? Values = Instance.elementalValueTexts;
                 if (Hooks == null || Values == null || Hooks.Length <= 0 || Values.Length <= 0) return;
-                if (Array.IndexOf(Hooks, TextFile.WindDamage) >= 0) return;
+                if (Array.IndexOf(Hooks, ModText.WindDamage) >= 0) return;
                 int OriginalCount = Math.Min(Hooks.Length, Values.Length);
 
                 int TemplateIndex = Array.IndexOf(Hooks, "LIGHTNING_DAMAGE");
@@ -951,10 +850,10 @@ namespace SPMod
                     Object.Destroy(Clone);
                     return;
                 }
-                CloneValue.color = EffectConstant.WindColor;
+                CloneValue.color = ModElements.WindColor;
 
                 Instance.elementalValueTexts = Values.Append(CloneValue).ToArray();
-                Instance.elementalHookIds = Hooks.Append(TextFile.WindDamage).ToArray();
+                Instance.elementalHookIds = Hooks.Append(ModText.WindDamage).ToArray();
 
                 RelayoutElementBlocks(Instance, Block, Clone.transform, Values, OriginalCount);
             }

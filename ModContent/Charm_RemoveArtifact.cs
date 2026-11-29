@@ -158,7 +158,7 @@ namespace SPMod.ModContent
         protected override void OnEnabledEffect()
         {
             base.OnEnabledEffect();
-            StarSephiriaPatches.OnGenerateItemsList += OnGenerateItemsList;
+            ToolBoxEvents.OnGenerateItemsList += OnGenerateItemsList;
             CooldownTimer.Ratio = 1f;
             UseShootBack = true;
             NextBroadcastTime = (float)NetworkTime.time + 2f;
@@ -187,7 +187,7 @@ namespace SPMod.ModContent
         protected override void OnDisabledEffect()
         {
             base.OnDisabledEffect();
-            StarSephiriaPatches.OnGenerateItemsList -= OnGenerateItemsList;
+            ToolBoxEvents.OnGenerateItemsList -= OnGenerateItemsList;
             CooldownTimer.Ratio = 1f;
             UseShootBack = true;
             BroadcastCooldown();

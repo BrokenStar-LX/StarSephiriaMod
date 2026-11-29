@@ -1,4 +1,4 @@
-﻿using Mirror;
+using Mirror;
 using SPMod.Tool;
 using System.Collections.Generic;
 using UnityEngine;
@@ -55,10 +55,10 @@ namespace SPMod.ModContent
             {
                 UnitAvatar unitAvatar = parent.Networkowner.unitAvatar;
                 float Damage = unitAvatar.GetCustomStatUnsafe(TextFile.PhysicalDamage);
-                if (i == 0) Damage = unitAvatar.GetCustomStatUnsafe(TextFile.WindDamage);
+                if (i == 0) Damage = unitAvatar.GetCustomStatUnsafe(ModText.WindDamage);
                 if (projectile) Damage *= projectile.swingMultiplier * 0.5f;
-                Damage *= 1f + unitAvatar.GetCustomStatUnsafe(TextFile.WeaponDamageBonus) * 0.01f;
-                Damage *= 1f + unitAvatar.GetCustomStatUnsafe(TextFile.FinalWeaponDamage) * 0.01f;
+                Damage *= unitAvatar.GetStatMultiplier(TextFile.WeaponDamageBonus);
+                Damage *= unitAvatar.GetStatMultiplier(TextFile.FinalWeaponDamage);
                 switch (UseType)
                 {
                     case AttackType.BasicAttack:
@@ -75,7 +75,7 @@ namespace SPMod.ModContent
                 if (i == 0)
                 {
                     damage.fromType = EDamageFromType.None;
-                    damage.elementalType = EffectConstant.Wind;
+                    damage.elementalType = ModElements.Wind;
                     damage.id = "[Star's Sephiria Mod]AdditionalWeaponDamageWind";
                 }
                 else damage.elementalType = instance.elementalType;

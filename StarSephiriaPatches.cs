@@ -1,4 +1,4 @@
-﻿using FMOD.Studio;
+using FMOD.Studio;
 using HarmonyLib;
 using HeathenEngineering.SteamworksIntegration.API;
 using Mirror;
@@ -46,18 +46,12 @@ namespace SPMod
         public static readonly FieldInfo OnCostumeChangedClientsideField = AccessTools.Field(typeof(PlayerAvatar), "OnCostumeChangedClientside");
         public static readonly MethodInfo RegisterInternalMethod = AccessTools.Method(typeof(MiracleDatabase), "RegisterInternal");
 
-        public static bool CustomStatsMessage = false;
-        public static bool DisplayCustomStats = false;
         public static Dictionary<string, string> DisplayCustomStatsValue = [];
-        public static bool ItemMessage = false;
-        public static bool MonsterMessage = false;
         private static readonly Dictionary<UnitAvatar, float> AttackTimers = [];
         public static List<string> DefeatBoss = [];
-        public static List<(string, float, int, int)> Monster = [];
-        public static Dictionary<string, GameObject> Projectile = [];
+        public static List<(string Name, float Life, int Damage, int Defense)> Monster = [];
+        public static Dictionary<string, GameObject> Projectile => ToolBoxRuntime.Projectiles;
         public static Dictionary<string, bool> UseCostomEffect = [];
-        public static Dictionary<string, int> GoldObtained = [];
-        public static Dictionary<string, float> ColdAngerTime = [];
         public static Dictionary<string, int> HeatedBladeStack = [];
         public static Dictionary<UnitAvatar, Timer> SolisImberEffect = [];
         public static Dictionary<UnitAvatar, int> SolisIubarEffect = [];
@@ -84,8 +78,6 @@ namespace SPMod
         public static bool UseDPS = false;
         public static Dictionary<PlayerAvatar, DPSRecord> DPSData = [];
 
-        public static event Action? OnUpdateHighestElemental = null;
-
         [HarmonyPatch(typeof(UnitAvatar))]
         public static class UnitAvatar_Patches
         {
@@ -93,7 +85,6 @@ namespace SPMod
             public static FieldInfo isPerfectGuardAvailableField = AccessTools.Field(typeof(UnitAvatar), "isPerfectGuardAvailable");
             public static FieldInfo guardStartTimerField = AccessTools.Field(typeof(UnitAvatar), "guardStartTimer");
             public static FieldInfo perfectGuardLatencyBonusField = AccessTools.Field(typeof(UnitAvatar), "perfectGuardLatencyBonus");
-            private static readonly FieldInfo requestUpdateHighestElementalBonusField = AccessTools.Field(typeof(UnitAvatar), "requestUpdateHighestElementalBonus");
             private static UnitAvatar? HandledQQQBoss = null;
 
             private static readonly List<string> NoNpcER =
@@ -109,7 +100,7 @@ namespace SPMod
                 if (ModConfig.HardMode < 3) return;
                 if (__result >= 50)
                 {
-                    if (__instance.IsWeapon(WeaponIDs.BloodlettingGearblade) && __instance.GetCustomStatUnsafe(TextFile.ReceivedDamageReduction) > 0) return;
+                    if (__instance.IsModWeapon(WeaponIDs.BloodlettingGearblade) && __instance.GetCustomStatUnsafe(TextFile.ReceivedDamageReduction) > 0) return;
                 }
 
                 int Value = __instance.GetRosionStack();
@@ -134,10 +125,6 @@ namespace SPMod
                 __instance.OnCounter += OnCounter;
                 __instance.OnParry += OnParry;
                 __instance.OnGuardSucceeded += OnGuard;
-                if (__instance.TryGetComponent<ItemController>(out var itemController))
-                {
-                    itemController.OnDrinkPotionServerside += OnDrinkPotion;
-                }
             }
 
             private static void OnAddNewDebuff(CharacterDebuff DeBuff)
@@ -151,7 +138,7 @@ namespace SPMod
                 {
                     if (DeBuff.GetMatchDebuffType(Player, typeof(CharacterDebuff_Burn)))
                     {
-                        if (Player.IsWeapon(WeaponIDs.HeatedBlade) && DeBuff.Target != null)
+                        if (Player.IsModWeapon(WeaponIDs.HeatedBlade) && DeBuff.Target != null)
                         {
                             float Now = Time.time;
                             ModHeatedBladeAttack.RemoveAll(A => Now - A.Time > 3f);
@@ -161,7 +148,7 @@ namespace SPMod
                     }
                     if (DeBuff.GetMatchDebuffType(Player, typeof(CharacterDebuff_Electric)))
                     {
-                        if (Player.IsWeaponUseNet(WeaponIDs.LightningsWrath))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.LightningsWrath))
                         {
                             if (!WeaponPatch.LightningsWrathEffect2.ContainsKey(Player))
                             {
@@ -173,13 +160,13 @@ namespace SPMod
                                 }
                             }
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.LightningGreatSwordS3G))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.LightningGreatSwordS3G))
                         {
                             if (UnityEngine.Random.Range(0, 100) < Player.GetCustomStatUnsafe(TextFile.ElectricLuck) * 0.5f)
                             {
                                 float BaseDamage = Player.GetCustomStatUnsafe(TextFile.LightningDamage) * 2.4f;
                                 BaseDamage *= Player.GetDebuffMultiplier();
-                                BaseDamage *= 1f + Player.GetCustomStatUnsafe(TextFile.DebuffDuration) * 0.01f;
+                                BaseDamage *= Player.GetStatMultiplier(TextFile.DebuffDuration);
                                 BaseDamage *= Player.GetStatMultiplier(TextFile.ElectricDamage);
                                 if (Tools.GetPro("LightningTouch", out var Pro))
                                 {
@@ -190,7 +177,7 @@ namespace SPMod
                                 }
                             }
                         }
-                        if (Player.IsWeaponUseNet(WeaponIDs.MarkStabilization))
+                        if (Player.IsModWeaponUseNet(WeaponIDs.MarkStabilization))
                         {
                             if (WeaponPatch.MarkStabilizationEffect.ContainsKey(Player))
                             {
@@ -208,15 +195,15 @@ namespace SPMod
                     }
                     if (DeBuff.GetMatchDebuffType(Player, typeof(CharacterDebuff_Freeze)))
                     {
-                        if (Player.IsWeapon(WeaponIDs.IcicleSword))
+                        if (Player.IsModWeapon(WeaponIDs.IcicleSword))
                             ShootIceBullet(DeBuff.NetworkTarget, Player, 5);
                     }
                     if (DeBuff is CharacterDebuff_Exposed)
                     {
-                        if (Player.IsWeapon(WeaponIDs.KeenEyedRapier))
+                        if (Player.IsModWeapon(WeaponIDs.KeenEyedRapier))
                             WeaponPatch.KeenEyedRapierEffect.Add(Player);
                     }
-                    if (Player.IsWeapon(WeaponIDs.PurpleJacket))
+                    if (Player.IsModWeapon(WeaponIDs.PurpleJacket))
                     {
                         if (PurpleJacketStack.TryGetValue(Player, out int Value))
                         {
@@ -244,38 +231,11 @@ namespace SPMod
                 }
                 float Damage = 40 + Tools.BaseStatToMax(Player) * 2f;
                 Damage *= 1f + Stack * 0.1f;
-                Damage *= 1f + Player.GetCustomStatUnsafe(TextFile.FinalWeaponDamage) * 0.01f;
+                Damage *= Player.GetStatMultiplier(TextFile.FinalWeaponDamage);
                 DamageInstance damage = DamageInstance.GetDamage(Player, "[Star's Sephiria Mod]PoisonDetonation", Target.transform.position, Player.GetHostileFactionLayers(EDamageFromType.None), Damage, EDamageType.ElementalEffectDamage, EDamageFromType.None, Vector2.zero, 0, 0f);
                 damage.elementalType = EDamageElementalType.Chaos;
                 damage.SetCustomColor(true, new Color(0.72f, 0.44f, 0.82f, 1f));
                 Target.ApplyDamage(damage);
-            }
-
-            private static void OnDrinkPotion(WieldingPotion potion)
-            {
-                ItemController ICont = potion.Controller;
-                WieldingPotion? wieldingPotion = ICont.NetworkcurrentWieldingItem as WieldingPotion;
-                if (wieldingPotion != null)
-                {
-                    ItemPosition itemPosition = ICont.Avatar.Inventory.IdxToPos(ICont.quickSlotTable[ICont.SelectedQuickSlotIdx].idx);
-                    NewItemOwnInstance Item = ICont.Avatar.Inventory.FindItem(itemPosition);
-                    if (Item != null)
-                    {
-                        if (Item.EntityID == ICont.NetworkcurrentWieldingItem.entityID)
-                        {
-                            if (Item.EntityID == 38 && ICont.Avatar.IsInBattle)//觉醒药水
-                                return;
-                            if (Item.Entity.rarity == EItemRarity.Common)
-                                ICont.Avatar.AddOrphanedStatusInstance(StatusDatabase.CreateStatusEntity("DRINK_POTION_STACK/1"));
-                            if (Item.Entity.rarity == EItemRarity.Uncommon)
-                                ICont.Avatar.AddOrphanedStatusInstance(StatusDatabase.CreateStatusEntity("DRINK_POTION_STACK/2"));
-                            if (Item.Entity.rarity == EItemRarity.Rare)
-                                ICont.Avatar.AddOrphanedStatusInstance(StatusDatabase.CreateStatusEntity("DRINK_POTION_STACK/4"));
-                            if (Item.Entity.rarity == EItemRarity.Legend)
-                                ICont.Avatar.AddOrphanedStatusInstance(StatusDatabase.CreateStatusEntity("DRINK_POTION_STACK/6"));
-                        }
-                    }
-                }
             }
 
             private static void OnHit(DamageInstance Damage)
@@ -307,34 +267,34 @@ namespace SPMod
                 {
                     if (Hard >= 4 && Target.monsterType != EMonsterType.Dummy) Damage.damage *= 0.8f;
 
-                    if (Player.IsWeapon(WeaponIDs.SolisImber))
+                    if (Player.IsModWeapon(WeaponIDs.SolisImber))
                     {
                         if (Damage.id == "Ability_FlameSword")
                         {
                             Damage.damage *= Player.GetSpecialAttackMultiplier();
-                            Damage.damage *= 1f + Player.GetCustomStatUnsafe(TextFile.FinalWeaponDamage) * 0.01f;
+                            Damage.damage *= Player.GetStatMultiplier(TextFile.FinalWeaponDamage);
                         }
                     }
-                    if (Tools.CostumeSkinUse(Player.Name, "ForestCat_3"))
+                    if (ModTools.CostumeSkinUse(Player.Name, "ForestCat_3"))
                     {
                         float Mult = Player.currentMoney / 400f;
                         Damage.damage *= 1f + Mult * 0.01f;
                     }
-                    if (Tools.CostumeSkinUse(Player.Name, "Bat_3"))
+                    if (ModTools.CostumeSkinUse(Player.Name, "Bat_3"))
                     {
                         float Mult = Player.GetCustomStatUnsafe(TextFile.HpSteal) * 5f;
                         Damage.damage *= 1f + Mult * 0.01f;
                     }
-                    if (Tools.CostumeSkinUse(Player.Name, "RedHolyRabbit_3"))
+                    if (ModTools.CostumeSkinUse(Player.Name, "RedHolyRabbit_3"))
                     {
                         float Mult = (Tools.GetMaxLife(Player) - Player.hp) / 5f;
                         Damage.damage *= 1f + Mult * 0.01f;
                     }
-                    if (Tools.CostumeSkinUse(Player.Name, "MandarinRabbit_3"))
+                    if (ModTools.CostumeSkinUse(Player.Name, "MandarinRabbit_3"))
                     {
                         Damage.damage *= 0.85f;
                     }
-                    if (Tools.CostumeSkinUse(Player.Name, "RedHolyRabbit_2"))
+                    if (ModTools.CostumeSkinUse(Player.Name, "RedHolyRabbit_2"))
                     {
                         float Mult = (Player.MaxMp - Player.MP) / 20f;
                         Damage.damage *= 1f + Mult * 0.01f;
@@ -357,7 +317,7 @@ namespace SPMod
                     {
                         if (Hard >= 4 && Target.monsterType != EMonsterType.Dummy) Damage.damage *= 0.8f;
 
-                        if (Leader.IsWeapon(WeaponIDs.DarkVeil))
+                        if (Leader.IsModWeapon(WeaponIDs.DarkVeil))
                         {
                             if (WeaponPatch.DarkVeilBuff.TryGetValue(Leader, out var Buff) && !Buff.IsEndBuff)
                             {
@@ -384,7 +344,7 @@ namespace SPMod
                         if (Player.FollowersCount > 1)
                             Damage.damage *= 0.5f;
                     }
-                    if (Tools.CostumeSkinUse(Player.Name, "Mole_3", false))
+                    if (ModTools.CostumeSkinUse(Player.Name, "Mole_3", false))
                     {
                         string DamageId = "[Star's Sephiria Mod]KingsPower";
                         if (Damage.flag != DamageId && Damage.damage > 0)
@@ -396,7 +356,7 @@ namespace SPMod
                             Target.ApplyDamage(Dam);
                         }
                     }//鼹鼠3
-                    if (Tools.CostumeSkinUse(Player.Name, "Mole_2", false))
+                    if (ModTools.CostumeSkinUse(Player.Name, "Mole_2", false))
                     {
                         if (Player.FollowersCount <= 1)
                         {
@@ -454,10 +414,17 @@ namespace SPMod
                 {
                     if (damage.origin is UnitAvatar NPC)
                     {
-                        float Value = Player.GetCustomStatUnsafe(TextFile.StrikeBack) * 0.01f;
+                        float Value = Player.GetStatMultiplier(ModText.StrikeBack);
+                        float Value2 = Player.GetStatMultiplier(TextFile.Evasion);
+                        if (Player.Leader != null)
+                        {
+                            float AddValue = Player.Leader.GetStatMultiplier(ModText.CompanionStrikeBack);
+                            Value += Player.Leader.GetStatMultiplier(ModText.StrikeBack) * AddValue;
+                            Value2 += Player.Leader.GetStatMultiplier(TextFile.Evasion) * AddValue;
+                        }
                         if (Value > 0 && !StrikeBackTime.ContainsKey(Player))
                         {
-                            float Damage = Value * Player.GetCustomStatUnsafe(TextFile.Evasion) * 0.01f;
+                            float Damage = Value * Value2;
                             string Id = "[Star's Sephiria Mod]Counterattack";
                             if (Damage > 0)
                             {
@@ -495,14 +462,14 @@ namespace SPMod
                             }
                         }
                     }
-                    if (Player.IsWeaponUseNet(WeaponIDs.WinterSmithsDraftblade, WeaponIDs.SilenceofEverfrost, WeaponIDs.FragmentofNastrond))
+                    if (Player.IsModWeaponUseNet(WeaponIDs.WinterSmithsDraftblade, WeaponIDs.SilenceofEverfrost, WeaponIDs.FragmentofNastrond))
                     {
-                        float Time = 6f * (1f + Player.GetCustomStatUnsafe("BUFFDURATION") * 0.01f);
+                        float Time = 6f * Player.GetStatMultiplier("BUFFDURATION");
                         WeaponPatch.DraftbladeAttack[Player] = new Timer(Time, false);
                     }
-                    if (Tools.CostumeSkinUse(Player.Name, "Otter_3", false))
+                    if (ModTools.CostumeSkinUse(Player.Name, "Otter_3", false))
                     {
-                        float Time = 6f * (1f + Player.GetCustomStatUnsafe("BUFFDURATION") * 0.01f);
+                        float Time = 6f * Player.GetStatMultiplier("BUFFDURATION");
                         StarSephiriaMod.Otter3_AddCrit[Player] = new Timer(Time);
                     }
                 }
@@ -519,13 +486,9 @@ namespace SPMod
                 __instance.OnCounter -= OnCounter;
                 __instance.OnParry -= OnParry;
                 __instance.OnGuardSucceeded -= OnGuard;
-                if (__instance.TryGetComponent<ItemController>(out var itemController))
-                {
-                    itemController.OnDrinkPotionServerside -= OnDrinkPotion;
-                }
                 if (__instance is PlayerAvatar HudPlayer)
                     PlayerAvatar_Patches.RemoveHudState(HudPlayer);
-                ModNetwork.RemoveHudCache(__instance);
+                SpModNetwork.RemoveHudCache(__instance);
             }
 
             [HarmonyPatch("Update")]
@@ -554,7 +517,7 @@ namespace SPMod
 
                 if (__instance.Leader is PlayerAvatar Leader)
                 {
-                    if (Leader.IsWeapon(WeaponIDs.ColdAnger))
+                    if (Leader.IsModWeapon(WeaponIDs.ColdAnger))
                     {
                         __instance.StartTempInvulnerable(0.5f);
                     }
@@ -663,7 +626,7 @@ namespace SPMod
                         int EternalReincarnation = DungeonPatchs.NumberofReincarnations;
                         if (EternalReincarnation > 0 && !NoNpcER.Contains(TName))
                         {
-                            __instance.NetworkmaxHp = Tools.CalculateValue(__instance.MaxHp, 5f);
+                            __instance.NetworkmaxHp = SpModTools.CalculateValue(__instance.MaxHp, 5f);
                             __instance.HealPercent(100f);
                             __instance.AddCustomStatUnsafe(TextFile.AllDamageBonus, 10.IntMult(Mathf.Pow(EternalReincarnation, 4)));
                             __instance.AddCustomStat(ECustomStat.DamageReduction, 78 * EternalReincarnation);
@@ -721,26 +684,6 @@ namespace SPMod
                 }//独立怪物属性加成
             }
 
-            [HarmonyPatch("GetCustomStatUnsafe")]
-            [HarmonyPostfix]
-            static void GetCustomStatUnsafe_Postfix(UnitAvatar __instance, string id, ref int __result)
-            {
-                if (__instance.Leader is PlayerAvatar Leader)
-                {
-                    if (id.EqualsAny(TextFile.Evasion, TextFile.StrikeBack))
-                    {
-                        __result += Leader.GetCustomStatUnsafe(id.ToUpperInvariant()).IntMult(Leader.GetCustomStatUnsafe(TextFile.CompanionStrikeBack) * 0.01f);
-                    }
-                    return;
-                }
-
-                PlayerAvatar? player = __instance as PlayerAvatar;
-                if (player == null) return;
-
-                string normalizedId = id.ToUpperInvariant();
-                __result = StarSephiriaMod.ModifiedCustomStat(__instance, normalizedId, __result);
-            }
-
             [HarmonyPatch("ApplyDamage")]
             [HarmonyPostfix]
             static void ApplyDamage_Postfix(UnitAvatar __instance, DamageInstance damage, ref EApplyDamageResult __result)
@@ -759,7 +702,11 @@ namespace SPMod
                 {
                     return true;
                 }
-                float Value = __instance.GetCustomStatUnsafe(TextFile.Evasion) * 0.01f;
+                float Value = __instance.GetStatPercent(TextFile.Evasion);
+                if (__instance.Leader != null)
+                {
+                    Value += __instance.GetStatPercent(TextFile.Evasion) * __instance.GetStatPercent(ModText.CompanionStrikeBack);
+                }
                 if (Value <= 0)
                 {
                     __result = 0;
@@ -767,7 +714,7 @@ namespace SPMod
                 }
 
                 Value = 1f - 65f / (Value + 65f);
-                Value *= 1f + __instance.GetCustomStatUnsafe(TextFile.EvasionRateReduction) * 0.01f;
+                Value *= __instance.GetStatMultiplier(TextFile.EvasionRateReduction);
                 __result = Value * 100f;
                 return false;
             }
@@ -795,14 +742,8 @@ namespace SPMod
 
             [HarmonyPatch("ApplyDebuff")]
             [HarmonyPrefix]
-            public static bool ApplyDebuff_Prefix(UnitAvatar __instance, ref CharacterDebuff debuffPrefab, UnitAvatar caster)
+            public static bool ApplyDebuff_Prefix(UnitAvatar __instance)
             {
-                if (caster.GetCustomStatUnsafe(TextFile.ElectricIce) > 0)
-                {
-                    bool Plasma = caster.GetCustomStatUnsafe(TextFile.PlasmaActive) > 0;
-                    if (debuffPrefab is CharacterDebuff_Electric || debuffPrefab is CharacterDebuff_Burn && Plasma)
-                        debuffPrefab = CombatManager.Instance.frostbiteDebuffPrefab;
-                }
                 if ((int)invulnerableCountField.GetValue(__instance) > 0) return false;
                 return true;
             }
@@ -876,13 +817,19 @@ namespace SPMod
 
             [HarmonyPatch("Die")]
             [HarmonyPostfix]
-            static void Die_Postfix(UnitAvatar __instance, int hitLevel, DamageInstance diedFrom)
+            static void Die_Postfix(UnitAvatar __instance)
             {
                 if (!__instance.isServer) return;
-
                 Br2RecoveryLife.SafeRemove(__instance);
-                string TargetName = __instance.name.Replace("(Clone)", "");
-                if (__instance.monsterType == EMonsterType.Boss && !DefeatBoss.Contains(TargetName))
+            }
+
+            /// <summary>工具库 BOSS 击败事件：苦难血量成长和 QQQBoss 无限/BossRush 处理。</summary>
+            public static void OnBossDefeated(BossSpawner Spawner, UnitAvatar Boss, string TargetName)
+            {
+                if (ModConfig.BossRushMode)
+                    DungeonPatchs.NotifySpawnerBossDefeated(Spawner);
+
+                if (!DefeatBoss.Contains(TargetName))
                 {
                     if (TargetName == "RootDemonPart_Point" || TargetName == "RootDemonPart_Laser" || TargetName == "RootDemonPart_Line")
                     {
@@ -900,8 +847,8 @@ namespace SPMod
                 {
                     if (ModConfig.InfiniteMode)
                     {
-                        if (HandledQQQBoss == __instance) return;
-                        HandledQQQBoss = __instance;
+                        if (HandledQQQBoss == Boss) return;
+                        HandledQQQBoss = Boss;
 
                         int ReincarnationsCount = 0;
                         bool ReincarnationAdvanced = false;
@@ -940,6 +887,7 @@ namespace SPMod
                     }
                 }
             }
+
             static IEnumerator UseQQQBossDps()
             {
                 while (UseDPS)
@@ -951,67 +899,43 @@ namespace SPMod
                 if (PlayerSpawner.MultiplayerList.Count <= 1)
                 {
                     PlayerAvatar Player = PlayerSpawner.MultiplayerList[0].PlayerAvatar;
-                    NoHitCount.Add(Player, new NoHitRecord(Player.GetCustomStatUnsafe(TextFile.CurrentRosion)));
+                    NoHitCount.Add(Player, new NoHitRecord(Player.GetCustomStatUnsafe(ModText.CurrentRosion)));
                 }
                 yield break;
             }
 
-            [HarmonyPatch("HandleMoneyChanged")]
-            [HarmonyPostfix]
-            static void HandleMoneyChanged_Postfix(UnitAvatar __instance, int oldMoney, int newMoney)
+            /// <summary>工具库金钱花费事件：处理 SPMod 的“消耗叶子返还”。</summary>
+            public static void HandleMoneySpent(UnitAvatar __instance, int Down)
             {
-                if (oldMoney <= 0) return;
-                if (oldMoney > newMoney)
-                {
-                    int Down = oldMoney - newMoney;
-                    if (__instance.GetCustomStatUnsafe(TextFile.ReturnCoin) > 0)
-                    {
-                        float DownValue = Down * 0.4f;
-                        DownValue *= (1f + __instance.GetCustomStatUnsafe(TextFile.MoneyDrop) * 0.01f);
-                        __instance.StartCoroutine(AddReturnCoin(__instance, (int)DownValue));
-                    }
-                }
-                else if (newMoney > oldMoney)
-                {
-                    int Add = newMoney - oldMoney;
-                    AddGoldObtained(__instance, Add);
-                    UseCoinToExp(__instance, Add);
-                }
+                if (__instance.GetCustomStatUnsafe(ModText.ReturnCoin) <= 0) return;
+                float DownValue = Down * 0.4f;
+                DownValue *= __instance.GetStatMultiplier(TextFile.MoneyDrop);
+                __instance.StartCoroutine(AddReturnCoin(__instance, (int)DownValue));
+            }
+
+            /// <summary>工具库金钱获得事件：GoldObtained 已由工具库累计，这里只处理 CoinToExp。</summary>
+            public static void HandleMoneyGained(UnitAvatar __instance, int Add)
+            {
+                UseCoinToExp(__instance, Add);
             }
 
             static IEnumerator AddReturnCoin(UnitAvatar Player, int AddValue)
             {
                 yield return null; // 等一帧
                 Player.AddMoney(AddValue);
-                AddGoldObtained(Player, AddValue);
+                CommonStats.AddGoldObtained(Player, AddValue);
                 UseCoinToExp(Player, AddValue);
                 Player.TargetSendCustomMessage(Player.connectionToClient, "TradeMoneyAdded/" + AddValue.ToString() + "/ReturnGold");
-                Player.AddCustomStatUnsafe(TextFile.ReturnCoin, -1);
-            }
-
-            private static void AddGoldObtained(UnitAvatar __instance, int Value)
-            {
-                PlayerAvatar? Player = __instance as PlayerAvatar;
-                if (Player != null)
-                {
-                    if (Player.GetCustomStatUnsafe(TextFile.GoldObtained) <= 0)
-                    {
-                        Player.AddOrphanedStatusInstance(StatusDatabase.CreateStatusEntity("STAT_GOLDOBTAINED", Player.Money));
-                    }
-                    else
-                    {
-                        Player.AddOrphanedStatusInstance(StatusDatabase.CreateStatusEntity("STAT_GOLDOBTAINED", Value));
-                    }
-                }
+                Player.AddCustomStatUnsafe(ModText.ReturnCoin, -1);
             }
 
             private static void UseCoinToExp(UnitAvatar Player, int Value)
             {
-                if (Player.GetCustomStatUnsafe(TextFile.CoinToExp) > 0)
+                if (Player.GetCustomStatUnsafe(ModText.CoinToExp) > 0)
                 {
                     if (Player.TryGetComponent<LevelController>(out var Level))
                     {
-                        float AddValue = Value * 0.5f * (1f + Player.GetCustomStatUnsafe(TextFile.EXPDrop) * 0.01f);
+                        float AddValue = Value * 0.5f * Player.GetStatMultiplier(TextFile.EXPDrop);
                         Level.AddExp((int)AddValue);
                     }
                 }
@@ -1055,56 +979,6 @@ namespace SPMod
                 return false;
             }
 
-            [HarmonyPatch("UpdateHighestElementalBonus")]
-            [HarmonyPrefix]
-            public static bool RefreshElementalBonus(UnitAvatar __instance)
-            {
-                foreach (string Key in EffectConstant.BaseStatsName)
-                {
-                    __instance.calculatedBonusStats[Key] = 0;
-                }
-                int AddElemental = __instance.highestElementalBonus + StarSephiriaMod.PartyStats.ElementalDamage;
-                if (AddElemental >= 0)
-                {
-                    int MaxValue = Tools.BaseOrigStatToMax(__instance);
-                    if (MaxValue > 0)
-                    {
-                        foreach (string Key in EffectConstant.BaseStatsName)
-                        {
-                            if (__instance.customStats.GetValueOrDefault(Key, 0) == MaxValue)
-                            {
-                                __instance.calculatedBonusStats[Key] = AddElemental;
-                            }
-                        }
-                    }
-                }
-                OnUpdateHighestElemental?.Invoke();
-                return false;
-            }
-
-            [HarmonyPatch("OnCustomStatChanged")]
-            [HarmonyPostfix]
-            static void OnCustomStatChanged_Postfix(UnitAvatar __instance, string key)
-            {
-                if (key != TextFile.WindDamage) return;
-                RequestRefreshElementalBonus(__instance);
-            }
-
-            [HarmonyPatch("OnCustomStatAmpChanged")]
-            [HarmonyPostfix]
-            static void OnCustomStatAmpChanged_Postfix(UnitAvatar __instance, string key)
-            {
-                if (key != TextFile.WindDamage) return;
-                RequestRefreshElementalBonus(__instance);
-            }
-
-            private static void RequestRefreshElementalBonus(UnitAvatar Avatar)
-            {
-                if (!Avatar.isServer) return;
-                if (Avatar.highestElementalBonus < 0) return;
-                if (requestUpdateHighestElementalBonusField == null) return;
-                requestUpdateHighestElementalBonusField.SetValue(Avatar, true);
-            }
         }
 
         public static IEnumerator DeleteUnintentionalItems(PlayerAvatar Player)
@@ -1112,15 +986,7 @@ namespace SPMod
             yield return new WaitForSeconds(0.5f);
             if (ModConfig.Instance.ModifyCharm)
             {
-                foreach (PlayerSpawner Spawner in PlayerSpawner.MultiplayerList)
-                {
-                    if (Spawner.PlayerAvatar == Player)
-                    {
-                        foreach (int Item in DisableCharm)
-                            Spawner.unlockedCharms.Remove(Item);
-                        break;
-                    }
-                }
+                ToolBoxContent.RemoveHiddenUnlocks(Player);
             }
             if (ModConfig.Instance.EnableCostumeModifier)
             {
@@ -1128,7 +994,7 @@ namespace SPMod
                 {
                     int Count = 0;
                     int MaxCount = 0;
-                    if (Tools.CostumeSkinUse(Player.Name, "Fox_2", false) || Tools.CostumeSkinUse(Player.Name, "Skeleton_2", false))
+                    if (ModTools.CostumeSkinUse(Player.Name, "Fox_2", false) || ModTools.CostumeSkinUse(Player.Name, "Skeleton_2", false))
                         MaxCount += 1;
                     foreach (StoneTablet Tablet in Player.Inventory.stoneTablets.Values.ToList())
                     {
@@ -1237,141 +1103,6 @@ namespace SPMod
             [HarmonyPostfix]
             static void Update_Postfix(PlayerAvatar __instance)
             {
-                if (Keyboard.current != null)
-                {
-                    if (Keyboard.current.f3Key.isPressed)
-                    {
-                        CustomStatsMessage = true;
-                    }
-                    if (Keyboard.current.f4Key.isPressed)
-                    {
-                        ItemMessage = true;
-                    }
-                    if (Keyboard.current.f5Key.isPressed)
-                    {
-                        MonsterMessage = true;
-                    }
-                    if (!Keyboard.current.f3Key.isPressed && CustomStatsMessage)
-                    {
-                        DisplayCustomStats = !DisplayCustomStats;
-                        CustomStatsMessage = false;
-                    }
-                    if (!Keyboard.current.f4Key.isPressed && ItemMessage)
-                    {
-                        ItemMessage = false;
-                        if (DisplayCustomStats)
-                        {
-                            foreach (KeywordEntity KeywordEntity in Resources.LoadAll<KeywordEntity>("Keyword"))
-                            {
-                                StarSephiriaMod.LogInfo($"—关键词名称：{KeywordEntity.Name} ID: {KeywordEntity.keyword}" +
-                                    $"\n描述：{KeywordEntity.Context}" +
-                                    $"\n颜色：({KeywordEntity.textColor.r},{KeywordEntity.textColor.g},{KeywordEntity.textColor.b})");
-                            }
-                            foreach (GameObject Pro in Projectile.Values)
-                            {
-                                if (Pro.TryGetComponent<Bullet>(out var bullet))
-                                    StarSephiriaMod.LogInfo($"—弹幕名称：{bullet.name}");
-                                else
-                                    StarSephiriaMod.LogInfo($"—弹幕名称(本体)：{Pro.name}");
-                            }
-                            foreach (AvatarSpawnEntity Avatar in UnitDatabase.GetSpawnEntities())
-                            {
-                                StarSephiriaMod.LogInfo($"—实体名称：{Avatar.name}");
-                            }
-                        }
-                        else
-                        {
-                            foreach (ItemEntity itemEntity in Resources.LoadAll<ItemEntity>("Item"))
-                            {
-                                string A = $"—物品名称：{itemEntity.aName} ID：{itemEntity.id}";
-                                if (itemEntity.icon != null)
-                                    A += $" 贴图名称：{itemEntity.icon.name}";
-                                if (itemEntity.type == EItemType.Charm && itemEntity.resourcePrefab != null)
-                                {
-                                    foreach (Charm_Basic comps in itemEntity.resourcePrefab.GetComponents<Component>().OfType<Charm_Basic>())
-                                    {
-                                        if (comps is Charm_Magic Magic)
-                                            A += $" 魔法名称：{Magic.ContainedMagic.magicPrefab.GetComponent<ActiveSkill>().GetType().Name}";
-                                        else
-                                            A += $" 效果名称：{comps.GetType().Name}";
-                                    }
-                                }
-                                StarSephiriaMod.LogInfo(A);
-                            }
-                            foreach (WeaponEntity weapon in WeaponDatabase.GetAll())
-                            {
-                                string A = $"—武器名称：{weapon.aName} ID：{weapon.id}";
-                                if (weapon.mainWeaponPrefab != null)
-                                {
-                                    if (weapon.mainWeaponPrefab.TryGetComponent<WeaponSimple>(out var Simple))
-                                    {
-                                        A += $"\n 概率数据：{Simple.AttackWeightPerSwing}";
-                                        foreach (var addon in Simple.addons)
-                                        {
-                                            if (addon == null) continue;
-
-                                            A += $"\n 附加组件: {addon.GetType().Name}";
-                                        }
-                                    }
-                                }
-                                StarSephiriaMod.LogInfo(A);
-                            }
-                            foreach (ItemCategoryEntity itemcategoryEntiy in ItemDatabase.GetAllItemCategory())
-                            {
-                                StarSephiriaMod.LogInfo($"—连击名称：{itemcategoryEntiy.Name} ID：{itemcategoryEntiy.id}");
-                            }
-                            foreach (StatusEntity statusEntity in Resources.LoadAll<StatusEntity>("Status"))
-                            {
-                                StarSephiriaMod.LogInfo($"—状态名称：{statusEntity.className} ID：{statusEntity.id} 关键词：{statusEntity.statKeyword}");
-                            }
-                            foreach (CharacterDebuff characterDebuff in Resources.LoadAll<CharacterDebuff>("Debuff"))
-                            {
-                                StarSephiriaMod.LogInfo($"—减益名：{characterDebuff.name}");
-                            }
-                            foreach (Miracle MiracleEntiy in MiracleDatabase.GetAll())
-                            {
-                                StarSephiriaMod.LogInfo($"—奇迹名称：{MiracleEntiy.Name} ID：{MiracleEntiy.id}");
-                            }
-                            foreach (SocialIDEntity socialIDEntity in Resources.LoadAll<SocialIDEntity>("SocialID"))
-                            {
-                                StarSephiriaMod.LogInfo($"—实体名称：{socialIDEntity.Name} ID：{socialIDEntity.name}");
-                            }
-                            foreach (PassiveEntity passiveEntity in Resources.LoadAll<PassiveEntity>("Passive"))
-                            {
-                                StarSephiriaMod.LogInfo($"—能力名称：{passiveEntity.aName} ID：{passiveEntity.id}");
-                            }
-                            foreach (ActiveSkillEntity activeSkillEntity in Resources.LoadAll<ActiveSkillEntity>("ActiveSkill"))
-                            {
-                                StarSephiriaMod.LogInfo($"—技能名称：{activeSkillEntity.aName} ID：{activeSkillEntity.id}");
-                            }
-                            foreach (var Dir in DungeonManager.Instance.hardModeEnvironment)
-                            {
-                                StarSephiriaMod.LogInfo($"—困难模式设置：{Dir.Key} 值：{Dir.Value}");
-                            }
-                        }
-                    }
-                    if (!Keyboard.current.f5Key.isPressed && MonsterMessage)
-                    {
-                        StarSephiriaMod.LogInfo("——————正在生成——————");
-                        foreach ((string Name, float Life, int Damage, int Defense) Date in Monster)
-                        {
-                            StarSephiriaMod.LogInfo($"—怪物名称：{Date.Name} 生命值：{Date.Life} 攻击力：{Date.Damage} 防御力：{Date.Defense}");
-                        }
-                        StarSephiriaMod.LogInfo("——————生成结束——————");
-                        MonsterMessage = false;
-                    }
-                }
-
-                if (__instance.isInDungeon <= 0)
-                {
-                    DungeonManager? Dungeon = DungeonManager.Instance;
-                    bool AlreadyInDungeon = Dungeon != null && Dungeon.dungeonEnvironment.TryGetValue("IsInDungeon", out int InDungeonValue) && InDungeonValue != 0;
-                    if (!AlreadyInDungeon)
-                        DungeonPatchs.NumberofReincarnations = 0;
-
-                    GoldObtained[__instance.Name] = __instance.currentMoney;
-                }
-
                 if (UseHolyRabbitEffect.Count > 0)
                 {
                     DungeonManager.Instance.StartCoroutine(HolyRabbitEffect(UseHolyRabbitEffect[0]));
@@ -1392,25 +1123,12 @@ namespace SPMod
                     __instance.DestroyEffectHUD("CurrentRosion");
                 }
 
-                if (__instance.isInDungeon <= 0)
-                {
-                    if (UseDPS)
-                    {
-                        DPSData.Clear();
-                        UseQQBossDamage.Clear();
-                        UseDPS = false;
-                    }
-                    if (NoHitCount.Count > 0)
-                        NoHitCount.Clear();
-                }
-
                 foreach (CloudAttackData Cloud in ModCloudAttack)
                 {
                     if (Cloud.Player != __instance) continue;
                     if (!Cloud.StartAttack)
                     {
-                        ComboEffectBase Combo = __instance.Inventory.FindComboEffect("DARKCLOUD");
-                        if (Combo != null && Combo is ComboEffect_DarkCloud DarkCloud)
+                        if (__instance.GetComboEffect<ComboEffect_DarkCloud>(TextFile.Combo_DarkCloud) is ComboEffect_DarkCloud DarkCloud)
                         {
                             __instance.StartCoroutine(Cloud.UpdateCloudAttack(DarkCloud));
                             Cloud.StartAttack = true;
@@ -1463,7 +1181,7 @@ namespace SPMod
                         }
                     }
                 }
-                else if (Tools.CostumeSkinUse(__instance.Name, "BrownRabbit_2"))
+                else if (ModTools.CostumeSkinUse(__instance.Name, "BrownRabbit_2"))
                 {
                     StarSephiriaMod.BrownRabbit2Hit.Add(__instance.Name, new Timer(6f));
                 }
@@ -1531,7 +1249,7 @@ namespace SPMod
                     if (!NextHudSend.TryGetValue(__instance, out float Next) || Now >= Next)
                     {
                         NextHudSend[__instance] = Now + 0.1f;
-                        ModNetwork.SendWeaponHud(__instance);
+                        SpModNetwork.SendWeaponHud(__instance);
                     }
                 }
             }
@@ -1564,7 +1282,7 @@ namespace SPMod
 
             private static void QueueHolyRabbitEffect(PlayerAvatar Owner, PlayerAvatar Patient)
             {
-                if (!Tools.CostumeSkinUse(Owner.Name, "HolyRabbit_2", false)) return;
+                if (!ModTools.CostumeSkinUse(Owner.Name, "HolyRabbit_2", false)) return;
                 if (!UseHolyRabbitEffect.Contains(Owner))
                     UseHolyRabbitEffect.Add(Owner);
                 if (!UseHolyRabbitEffect.Contains(Patient))
@@ -1661,8 +1379,8 @@ namespace SPMod
                     }
                     weaponController.onlyCanUseDefaultWeapon = costumeEntity.onlyCanUseDefaultWeapon;
 
-                    StarSephiriaMod.LogInfo($"玩家：{__instance.Name}");
-                    StarSephiriaMod.LogInfo($"—穿戴服装：{costumeEntity.aName} ID:{costumeID} ");
+                    StarSephiriaMod.LogInfoCostume($"玩家：{__instance.Name}");
+                    StarSephiriaMod.LogInfoCostume($"—穿戴服装：{costumeEntity.aName} ID:{costumeID} ");
                     if (__instance.isServer)
                     {
                         string[] stats = costumeEntity.stats;
@@ -1671,7 +1389,7 @@ namespace SPMod
                         StarSephiriaMod.ModifiedCostume(__instance.Name, ref stats, ref item, ref UseEffect);
                         foreach (string UseStats in stats)
                         {
-                            StarSephiriaMod.LogInfo($"—服装属性：{UseStats}");
+                            StarSephiriaMod.LogInfoCostume($"—服装属性：{UseStats}");
                             StatusInstance statusInstance = StatusDatabase.CreateStatusEntity(UseStats);
                             if (statusInstance != null)
                             {
@@ -1688,7 +1406,7 @@ namespace SPMod
                             {
                                 ItemMetadata itemMetadata = new(-1, itemEntity.id, 1);
                                 int itemInstanceId = __instance.Inventory.AddStartingItem(itemMetadata, __instance.spawner.currentPlayerIdx);
-                                StarSephiriaMod.LogInfo($"—服装初始物品：{itemEntity.Name} ID:{itemEntity.id} 序列号:{itemInstanceId} ");
+                                StarSephiriaMod.LogInfoCostume($"—服装初始物品：{itemEntity.Name} ID:{itemEntity.id} 序列号:{itemInstanceId} ");
                                 NewStartingItem.Add(itemInstanceId);
                             }
                         }
@@ -1737,10 +1455,13 @@ namespace SPMod
                     StarSephiriaMod.CostumeType[__instance.Name] = costumeID;
                     string SkinGuid = costumeSkinByID.skinID.ToSafeString();
                     StarSephiriaMod.CostumeSkinType[__instance.Name] = SkinGuid;
-                    StarSephiriaMod.CostumeSkinKey[__instance.Name] =
-                        StarSephiriaMod.CostumeSkinIdToName.TryGetValue(SkinGuid, out string SkinKey) ? SkinKey : "";
+                    if (ModConfig.Instance.EnableCostumeModifier)
+                        StarSephiriaMod.CostumeSkinKey[__instance.Name] =
+                            StarSephiriaMod.CostumeSkinIdToName.TryGetValue(SkinGuid, out string SkinKey) ? SkinKey : "";
+                    else
+                        StarSephiriaMod.CostumeSkinKey.SafeRemove(__instance.Name);
                 }
-                TextFile.LoadText();
+                ModText.LoadText();
             }
 
             [HarmonyPatch("LocalEquipCostume")]
@@ -1751,10 +1472,13 @@ namespace SPMod
                 StarSephiriaMod.CostumeType[__instance.Name] = costumeID;
                 string SkinGuid = costumeSkinByID.skinID.ToSafeString();
                 StarSephiriaMod.CostumeSkinType[__instance.Name] = SkinGuid;
-                StarSephiriaMod.CostumeSkinKey[__instance.Name] =
-                    StarSephiriaMod.CostumeSkinIdToName.TryGetValue(SkinGuid, out string SkinKey) ? SkinKey : "";
+                if (ModConfig.Instance.EnableCostumeModifier)
+                    StarSephiriaMod.CostumeSkinKey[__instance.Name] =
+                        StarSephiriaMod.CostumeSkinIdToName.TryGetValue(SkinGuid, out string SkinKey) ? SkinKey : "";
+                else
+                    StarSephiriaMod.CostumeSkinKey.SafeRemove(__instance.Name);
                 StarSephiriaMod.InitializeModStat(__instance.Name);
-                StarSephiriaMod.LogInfo($"—服装皮肤：{costumeSkinByID.skinID.ToSafeString()}");
+                StarSephiriaMod.LogInfoCostume($"—服装皮肤：{costumeSkinByID.skinID.ToSafeString()}");
                 UseCostomEffect[__instance.Name] = true;
 
                 UpdateCostumeData_Prefix(__instance, costumeID, true);
@@ -1872,6 +1596,7 @@ namespace SPMod
                         }
                         else
                         {
+
                             int Minutes = (int)(Record.TrueDuration / 60);
                             int Seconds = (int)(Record.TrueDuration % 60);
                             RecordQQBossDamage[__instance] = Record.TotalDamage;
@@ -1899,14 +1624,14 @@ namespace SPMod
                         if (totalDamage > 0f)
                         {
                             Target.InBattle = true;
-                            Target.CurrenHit = __instance.GetCustomStatUnsafe(TextFile.CurrentRosion);
+                            Target.CurrenHit = __instance.GetCustomStatUnsafe(ModText.CurrentRosion);
                             StarSephiriaMod.LogInfo("[UpdateNoHit]进入战斗");
                         }
                     }
                 }
                 else if (Target.InBattle)
                 {
-                    int CurrenHitCount = __instance.GetCustomStatUnsafe(TextFile.CurrentRosion) - Target.CurrenHit;
+                    int CurrenHitCount = __instance.GetCustomStatUnsafe(ModText.CurrentRosion) - Target.CurrenHit;
                     string Text = $"Hit Count：{CurrenHitCount}!";
                     if (CurrenHitCount == 0 &&
                         ModConfig.Instance.ModifyCharm &&
@@ -1920,7 +1645,7 @@ namespace SPMod
                     if (UIManager.Instance)
                     {
                         Vector2 Pos = __instance.transform.position - new Vector3(0f, 1f, 0f) + (Vector3)UnityEngine.Random.insideUnitCircle;
-                        UIManager.Pool.Spawn<UI_DamageParticle>(Pos).SetDamage(Text, EffectConstant.CritColor);
+                        UIManager.Pool.Spawn<UI_DamageParticle>(Pos).SetDamage(Text, CritColor);
                     }
                     NoHitCount.SafeRemove(__instance);
                 }
@@ -1929,11 +1654,11 @@ namespace SPMod
             private static void UpdateMaxPassivePoint(PlayerAvatar __instance)
             {
                 int AddPassivePoint = 0;
-                if (Tools.CostumeSkinUse(__instance.Name, "PinkRabbit_3"))
+                if (ModTools.CostumeSkinUse(__instance.Name, "PinkRabbit_3"))
                 {
                     AddPassivePoint += 5;
                 }
-                if (Tools.CostumeSkinUse(__instance.Name, "Deer_2"))
+                if (ModTools.CostumeSkinUse(__instance.Name, "Deer_2"))
                 {
                     AddPassivePoint += 30;
                 }
@@ -1947,7 +1672,7 @@ namespace SPMod
                     if (OldAddPoint != AddPassivePoint)
                     {
                         StarSephiriaMod.AddPassivePoint[__instance.Name] = AddPassivePoint;
-                        ResetPassiveStat(__instance);
+                        __instance.ResetPassiveStat();
                         if (NetworkServer.connections.Count <= 1)
                         {
                             SaveManager.Current.SetInt("ModAddPassivePoint", AddPassivePoint);
@@ -1965,7 +1690,7 @@ namespace SPMod
                 {
                     CurrenPoint += keyValuePair.Value;
                 }
-                if (CurrenPoint > __instance.NetworkmaxPassivePoint) ResetPassiveStat(__instance);
+                if (CurrenPoint > __instance.NetworkmaxPassivePoint) __instance.ResetPassiveStat();
             }
 
             private static void UpdatePollutedBlood(PlayerAvatar __instance)
@@ -2034,14 +1759,14 @@ namespace SPMod
                     return;
                 }
 
-                if (Tools.CostumeSkinUse(__instance.Name, "Deer_1", false))
+                if (ModTools.CostumeSkinUse(__instance.Name, "Deer_1", false))
                 {
                     if (!StarSephiriaMod.Deer_Buff.Contains(__instance.Name))
                         StarSephiriaMod.Deer_Buff.Add(__instance.Name);
                 }
                 else if (StarSephiriaMod.Deer_Buff.Count > 0)
                 {
-                    if (__instance.GetCustomStatUnsafe(TextFile.MaxDimensionPocket) < 3)
+                    if (__instance.GetCustomStatUnsafe(ModText.MaxDimensionPocket) < 3)
                     {
                         List<StatusInstance> costumeStats = (List<StatusInstance>)costumeStatsField.GetValue(__instance);
                         foreach ((string ID, string Status) in DeerAddStats)
@@ -2058,7 +1783,7 @@ namespace SPMod
                         costumeStatsField.SetValue(__instance, costumeStats);
                     }
                 }//鹿1 所有玩家许愿池数量增加
-                else if (__instance.GetCustomStatUnsafe(TextFile.MaxDimensionPocket) > 0)
+                else if (__instance.GetCustomStatUnsafe(ModText.MaxDimensionPocket) > 0)
                 {
                     List<StatusInstance> costumeStats = (List<StatusInstance>)costumeStatsField.GetValue(__instance);
                     foreach (StatusInstance Stats in costumeStats.ToArray())
@@ -2075,64 +1800,6 @@ namespace SPMod
                 }
             }
 
-            private static void ResetPassiveStat(PlayerAvatar __instance)
-            {
-                foreach (KeyValuePair<ulong, List<StatusInstance>> keyValuePair in __instance.passiveStatInstances)
-                {
-                    foreach (StatusInstance statusInstance in keyValuePair.Value)
-                    {
-                        statusInstance.RemoveStatus();
-                        statusInstance.ClearTarget();
-                    }
-                }
-                foreach (KeyValuePair<ulong, List<PassiveObject>> keyValuePair2 in __instance.passiveLV5Perk)
-                {
-                    if (keyValuePair2.Value != null)
-                    {
-                        foreach (PassiveObject passiveObject in keyValuePair2.Value)
-                        {
-                            if (passiveObject != null)
-                            {
-                                passiveObject.Disable();
-                                NetworkServer.Destroy(passiveObject.gameObject);
-                            }
-                        }
-                    }
-                }
-                foreach (KeyValuePair<ulong, List<PassiveObject>> keyValuePair3 in __instance.passiveLV10Perk)
-                {
-                    if (keyValuePair3.Value != null)
-                    {
-                        foreach (PassiveObject passiveObject2 in keyValuePair3.Value)
-                        {
-                            if (passiveObject2 != null)
-                            {
-                                passiveObject2.Disable();
-                                NetworkServer.Destroy(passiveObject2.gameObject);
-                            }
-                        }
-                    }
-                }
-                foreach (KeyValuePair<ulong, List<PassiveObject>> keyValuePair4 in __instance.passiveLV20Perk)
-                {
-                    if (keyValuePair4.Value != null)
-                    {
-                        foreach (PassiveObject passiveObject3 in keyValuePair4.Value)
-                        {
-                            if (passiveObject3 != null)
-                            {
-                                passiveObject3.Disable();
-                                NetworkServer.Destroy(passiveObject3.gameObject);
-                            }
-                        }
-                    }
-                }
-                __instance.passiveStats.Clear();
-                __instance.passiveStatInstances.Clear();
-                __instance.passiveLV5Perk.Clear();
-                __instance.passiveLV10Perk.Clear();
-                __instance.passiveLV20Perk.Clear();
-            }
         }
 
         [HarmonyPatch(typeof(UnitAI_NewBasic))]
@@ -2142,7 +1809,7 @@ namespace SPMod
             [HarmonyPrefix]
             static void SetSocialID_Prefix(UnitAI_NewBasic __instance, string socialID, ref EProceduralMerchantType merchant, ref ItemMetadata[] startingItems)
             {
-                StarSephiriaMod.LogInfoProjectile("生成单位: " + socialID);
+                StarSephiriaMod.LogInfo("生成单位: " + socialID);
             }
 
             [HarmonyPatch("AddTradingItemsToList")]
@@ -2175,7 +1842,7 @@ namespace SPMod
                 if (__instance.debuffPrefab is not CharacterDebuff_WindErosion) return;
 
                 UnitAvatar Player = __instance.Networkavatar;
-                if (!Player.IsWeapon(WeaponIDs.Vortex)) return;
+                if (!Player.IsModWeapon(ModWeaponIDs.Vortex)) return;
                 if (!Player.IsInBattle) return;
 
                 VortexEffect(Player, avatar.transform.position);
@@ -2187,41 +1854,9 @@ namespace SPMod
                 if (Player.isServer)
                 {
                     float Damage = CharacterDebuff_WindErosion.GetWindErosionDamage(Player) / 24f * 50f;
-                    Damage *= 1f + Player.GetCustomStatUnsafe(TextFile.FinalWeaponDamage) * 0.01f;
+                    Damage *= Player.GetStatMultiplier(TextFile.FinalWeaponDamage);
                     Damage *= Player.GetDebuffMultiplier();
                     WindDagger_Vortex.Data.CreateAttack(EDamageFromType.DirectAttack, Damage, "[Star's Sephiria Mod]Vortex", true, Player, Pos, Pos, 0.5f, null);
-                }
-            }
-        }
-
-        [HarmonyPatch(typeof(ComboEffect_FlameSword))]
-        public static class ComboEffect_FlameSword_Patch
-        {
-            [HarmonyPatch("Update")]
-            [HarmonyPostfix]
-            static void Update_Postfix(ComboEffect_FlameSword __instance)
-            {
-                if (!__instance.isServer) return;
-
-                __instance.minCooldownTime = 0.125f;
-                UnitAvatar Player = __instance.Networkavatar;
-                if (Player.IsWeapon(WeaponIDs.SolisIubar))
-                {
-                    __instance.minCooldownTime = 0.125f / (1f + Player.GetCustomStatUnsafe(TextFile.AttackSpeed));
-                }
-            }
-
-            [HarmonyPatch("AddSwordServer")]
-            [HarmonyPostfix]
-            static void AddSwordServer_Postfix(ComboEffect_FlameSword __instance, int amount, bool invokeCallback)
-            {
-                UnitAvatar Player = __instance.Networkavatar;
-                if (Player.IsWeapon(WeaponIDs.SolisIubar))
-                {
-                    if (!SolisIubarEffect.ContainsKey(Player))
-                        SolisIubarEffect.Add(Player, 1);
-                    else
-                        SolisIubarEffect[Player] += 1;
                 }
             }
         }
@@ -2238,7 +1873,7 @@ namespace SPMod
                 {
                     if (__instance.avatar is PlayerAvatar Player)
                     {
-                        if (Player.IsWeapon(WeaponIDs.CeruleanCloudSwordArges))
+                        if (Player.IsModWeapon(WeaponIDs.CeruleanCloudSwordArges))
                         {
                             int AddStack = Mathf.Min(3, Mathf.FloorToInt(Player.GetCustomStatUnsafe(TextFile.DarkCloudKeep) / 30f));
                             multishot += AddStack;
@@ -2255,138 +1890,73 @@ namespace SPMod
             [HarmonyPostfix]
             static void GetMultipleCastCount_Postfix(SkillController __instance, ref int __result)
             {
-                if (Tools.CostumeSkinUse(__instance.UnitAvatar.Name, "Ghost_2"))
+                if (ModTools.CostumeSkinUse(__instance.UnitAvatar.Name, "Ghost_2"))
                     __result += 1;
-            }
-
-            [HarmonyPatch("OnSkillCreated")]
-            [HarmonyPostfix]
-            static void OnSkillCreated_Postfix(SkillController __instance, ActiveSkill skill)
-            {
-                if (__instance.UnitAvatar is PlayerAvatar Player)
-                {
-                    if (Player.IsWeapon(WeaponIDs.LegacyofTheIllusionist))
-                    {
-                        int CastCount = __instance.GetMultipleCastCount();
-                        float Speed = 1f + (Player.GetCustomStatUnsafe(TextFile.CooldownRecoverySpeed) * 0.01f);
-                        Speed += skill.Charm.additionalcooldownRecoverySpeedSynced * 0.01f;
-                        Speed *= 1f / (1f - Player.GetCustomStatUnsafe(TextFile.MagicCooldownReduction) * 0.01f);
-                        float CharmDamage = skill.Charm.RequestCharmDamageBonusOnRoot() * 0.01f;
-                        if (WeaponPatch.LegacyofTheIllusionistAttack.TryGetValue(Player, out var Attack))
-                        {
-                            if (Attack.Count <= 0)
-                            {
-                                Attack.Count = 10;
-                                Attack.AttackStack = CastCount;
-                                Attack.AttackSpeed = Speed;
-                                Attack.CharmDamageMult = CharmDamage;
-                            }
-                        }
-                        else
-                        {
-                            LegacyofTheIllusionistAttackData NewAttack = new(10, 0.8f)
-                            {
-                                AttackStack = CastCount,
-                                AttackSpeed = Speed,
-                                CharmDamageMult = CharmDamage
-                            };
-                            WeaponPatch.LegacyofTheIllusionistAttack.Add(Player, NewAttack);
-                        }
-                    }//幻术师的遗产
-                    if (Player.IsWeapon(WeaponIDs.Successor))
-                    {
-                        if (skill is ActiveSkill_Bolt Bolt)
-                        {
-                            float CharmDamage = 1f + skill.Charm.RequestCharmDamageBonusOnRoot() * 0.01f;
-                            WeaponPatch.SuccessorEffect[Player] = new SuccessorBoltData(Bolt, CharmDamage, __instance.GetMultipleCastCount());
-                        }
-                    }//继承者
-                    if (Tools.CostumeSkinUse(Player.Name, "Seren_2", false))
-                    {
-                        bool Add = true;
-                        float Mana = skill.Charm.GetCost(Player, skill.Charm.CurrentLevelToIdx());
-                        List<ShieldData> curShieldDatas = ((SyncList<ShieldData>)curShieldDatasField.GetValue(Player)).ToList();
-                        foreach (ShieldData ShieldDatas in curShieldDatas)
-                        {
-                            if (ShieldDatas.key == "Seren2Shield")
-                            {
-                                float Value = 5 + Player.MaxMp * 0.05f;
-                                if (ShieldDatas.shield < Value)
-                                {
-                                    int Orig = Player.GetRosionStack();
-                                    Mana += ShieldDatas.shield / (1f - Orig * 0.01f);
-                                    Mana = Math.Min(Mana, Value);
-                                }
-                                else Add = false;
-                                break;
-                            }
-                        }
-                        if (Add && Mana > 0) Player.AddShield(Mana, "Seren2Shield");
-                    }
-                }
             }
         }
 
-        [HarmonyPatch(typeof(AvatarStatsHooker))]
-        public static class AvatarStatsHooker_Patch
+        public static void OnSkillCreatedServerside(SkillController __instance, ActiveSkill skill)
         {
-            [HarmonyPatch("HasStat")]
-            [HarmonyPrefix]
-            static bool HasStat_Prefix(AvatarStatsHooker __instance, string id, ref bool __result)
+            if (__instance.UnitAvatar is PlayerAvatar Player)
             {
-                if (__instance.TryGetComponent<UnitAvatar>(out UnitAvatar Player))
+                if (Player.IsModWeapon(WeaponIDs.LegacyofTheIllusionist))
                 {
-                    if (id == TextFile.WindDamage)
+                    int CastCount = __instance.GetMultipleCastCount();
+                    float Speed = Player.GetStatMultiplier(TextFile.CooldownRecoverySpeed);
+                    Speed += skill.Charm.additionalcooldownRecoverySpeedSynced * 0.01f;
+                    Speed *= 1f / Player.MagicCooldownMultiplier();
+                    float CharmDamage = skill.Charm.RequestCharmDamageBonusOnRoot() * 0.01f;
+                    if (WeaponPatch.LegacyofTheIllusionistAttack.TryGetValue(Player, out var Attack))
                     {
-                        __result = Player.GetCustomStatUnsafe(TextFile.WindDamage) != 0;
-                        return false;
+                        if (Attack.Count <= 0)
+                        {
+                            Attack.Count = 10;
+                            Attack.AttackStack = CastCount;
+                            Attack.AttackSpeed = Speed;
+                            Attack.CharmDamageMult = CharmDamage;
+                        }
                     }
-                    if (id == TextFile.WindDamage + "_BASE")
+                    else
                     {
-                        __result = Player.GetCustomBaseStatUnsafe(TextFile.WindDamage) != 0;
-                        return false;
+                        LegacyofTheIllusionistAttackData NewAttack = new(10, 0.8f)
+                        {
+                            AttackStack = CastCount,
+                            AttackSpeed = Speed,
+                            CharmDamageMult = CharmDamage
+                        };
+                        WeaponPatch.LegacyofTheIllusionistAttack.Add(Player, NewAttack);
                     }
-                    if (id == TextFile.WindDamage + "_AMP")
-                    {
-                        __result = Player.GetCustomStatAmpUnsafe(TextFile.WindDamage) != 0;
-                        return false;
-                    }
-                }
-                return true;
-            }
-
-            [HarmonyPatch("HookStat")]
-            [HarmonyPrefix]
-            static bool HookStat_Prefix(AvatarStatsHooker __instance, string id, ref EStatValueSign sign, ref bool hasStat, ref string __result)
-            {
-                if (__instance.TryGetComponent<UnitAvatar>(out UnitAvatar Player))
+                }//幻术师的遗产
+                if (Player.IsModWeapon(WeaponIDs.Successor))
                 {
-                    if (id == TextFile.WindDamage)
+                    if (skill is ActiveSkill_Bolt Bolt)
                     {
-                        int Value = Player.GetCustomStatUnsafe(TextFile.WindDamage);
-                        sign = Tools.GetStandardSign(Value);
-                        hasStat = Value != 0;
-                        __result = Value.ToString();
-                        return false;
+                        float CharmDamage = 1f + skill.Charm.RequestCharmDamageBonusOnRoot() * 0.01f;
+                        WeaponPatch.SuccessorEffect[Player] = new SuccessorBoltData(Bolt, CharmDamage, __instance.GetMultipleCastCount());
                     }
-                    if (id == TextFile.WindDamage + "_BASE")
+                }//继承者
+                if (ModTools.CostumeSkinUse(Player.Name, "Seren_2", false))
+                {
+                    bool Add = true;
+                    float Mana = skill.Charm.GetCost(Player, skill.Charm.CurrentLevelToIdx());
+                    List<ShieldData> curShieldDatas = ((SyncList<ShieldData>)curShieldDatasField.GetValue(Player)).ToList();
+                    foreach (ShieldData ShieldDatas in curShieldDatas)
                     {
-                        int Value = Player.GetCustomBaseStatUnsafe(TextFile.WindDamage);
-                        sign = Tools.GetStandardSign(Value);
-                        hasStat = Value != 0;
-                        __result = Value.ToString();
-                        return false;
+                        if (ShieldDatas.key == "Seren2Shield")
+                        {
+                            float Value = 5 + Player.MaxMp * 0.05f;
+                            if (ShieldDatas.shield < Value)
+                            {
+                                int Orig = Player.GetRosionStack();
+                                Mana += ShieldDatas.shield / (1f - Orig * 0.01f);
+                                Mana = Math.Min(Mana, Value);
+                            }
+                            else Add = false;
+                            break;
+                        }
                     }
-                    if (id == TextFile.WindDamage + "_AMP")
-                    {
-                        int Value = Player.GetCustomStatAmpUnsafe(TextFile.WindDamage);
-                        sign = Tools.GetStandardSign(Value);
-                        hasStat = Value != 0;
-                        __result = Value.ToString();
-                        return false;
-                    }
+                    if (Add && Mana > 0) Player.AddShield(Mana, "Seren2Shield");
                 }
-                return true;
             }
         }
 
@@ -2399,7 +1969,7 @@ namespace SPMod
             {
                 if (!__instance.isServer) return;
 
-                if (Tools.CostumeSkinUse(__instance.Avatar.Name, "PinkRabbit_3"))
+                if (ModTools.CostumeSkinUse(__instance.Avatar.Name, "PinkRabbit_3"))
                 {
                     if (__instance.currentLevel % 5 == 0)
                         __instance.GenerateItem(__instance.Avatar.RandomID + __instance.currentLevel + 500);
@@ -2472,7 +2042,6 @@ namespace SPMod
         }
 
         public static Sephirite.Type CurrentSephiriteType { get; set; } = Sephirite.Type.NORMAL;
-        public static event Action<Sephirite, UnitAvatar>? OnGenerateItemsList;
 
         [HarmonyPatch(typeof(Sephirite))]
         public static class Sephirite_Patch
@@ -2484,10 +2053,6 @@ namespace SPMod
                 if (!__instance.isServer) return;
 
                 __instance.appearLimit = 10;
-                if (actor.TryGetComponent<UnitAvatar>(out UnitAvatar Player))
-                {
-                    OnGenerateItemsList?.Invoke(__instance, Player);
-                }
                 if (ModConfig.BossRushMode)
                 {
                     if (__instance.type == Sephirite.Type.TABLET_BOSS)
@@ -2508,9 +2073,9 @@ namespace SPMod
                     {
                         if (__instance.type != Sephirite.Type.TABLET && __instance.type != Sephirite.Type.TABLET_BOSS)
                         {
-                            if (Tools.CostumeSkinUse(Player.Name, "Squirrel_3", false))
+                            if (ModTools.CostumeSkinUse(Player.Name, "Squirrel_3", false))
                             {
-                                if (GetModItem.TryGetValue("MysteryBox_Random", out ItemEntity ModItem))
+                                if (MysteryBox_Random.Item is ItemEntity ModItem)
                                 {
                                     Random random = new(__instance.CurrentSeed + 1000);
                                     __instance.rewards.Add(new SephiriteRewardMetadata(ItemDatabase.GenerateInstanceID(random), ModItem.id));
@@ -2522,7 +2087,7 @@ namespace SPMod
                         {
                             if (__instance.type == Sephirite.Type.NORMAL)
                             {
-                                if (Tools.CostumeSkinUse(Player.Name, "Crocodile_2", false))
+                                if (ModTools.CostumeSkinUse(Player.Name, "Crocodile_2", false))
                                 {
                                     Dictionary<EItemRarity, WeightedItemSelector> StoneList = [];
                                     foreach (int All in Spawner.unlockedStoneTablets)
@@ -2541,7 +2106,7 @@ namespace SPMod
                                     if (StoneList.Count > 0)
                                     {
                                         Random random = new(__instance.CurrentSeed + 1999);
-                                        EItemRarity key = Sephirite.RarityDice(__instance.type, random, Player.GetCustomStatUnsafe(TextFile.Luck) * 0.01f);
+                                        EItemRarity key = Sephirite.RarityDice(__instance.type, random, Player.GetStatPercent(TextFile.Luck));
                                         if (!StoneList.TryGetValue(key, out WeightedItemSelector? Selector) || Selector == null)
                                             Selector = StoneList.Values.FirstOrDefault();
                                         if (Selector != null)
@@ -2555,15 +2120,6 @@ namespace SPMod
                             }
                         }
                     }
-                }
-
-                int i = 0;
-                while (__instance.appearedItems.Count > __instance.appearLimit)
-                {
-                    __instance.appearedItems.Dequeue();
-
-                    i += 1;
-                    if (i > 10) break;
                 }
 
                 if (ModConfig.ExtremeSimulation)
@@ -2582,7 +2138,7 @@ namespace SPMod
             {
                 if (__instance.UnitAvatar is PlayerAvatar Player)
                 {
-                    if (Tools.CostumeSkinUse(Player.Name, "Fox_3", false))
+                    if (ModTools.CostumeSkinUse(Player.Name, "Fox_3", false))
                     {
                         if (add > 0)
                         {
@@ -2603,7 +2159,7 @@ namespace SPMod
             [HarmonyPostfix]
             static void GetItemDropWeight_Postfix(GridInventory __instance, ItemEntity entity, ref int __result)
             {
-                if (entity.categories.Contains("PARTY"))
+                if (entity.categories.Contains(TextFile.Combo_Party))
                 {
                     if (NetworkServer.connections.Count <= 1)
                         __result = 0;
@@ -2629,8 +2185,6 @@ namespace SPMod
             {
                 foreach (ItemMetadata Starting in __instance.startingItems)
                 {
-                    // 已存在的起始物品不再补发。RestartNewGame 的 Initialize 里刚加过，
-                    // 原版这里会再 AddItem 一次，instanceID 相同但 LocalAddItem 不会去重。
                     NewItemOwnInstance? Existing = __instance.FindItemByInstanceID(Starting.instanceID);
                     if (Existing != null) continue;
                     __instance.AddItem(Starting, 0, notification: false);
@@ -2674,31 +2228,6 @@ namespace SPMod
             {
                 if (ModConfig.Instance.ModifyCharm)
                 {
-                    foreach (int DisableId in DisableCharm)
-                    {
-                        __instance.unlockedCharms.Remove(DisableId);
-                    }
-                    foreach (ModItem Data in ModItemEntityData)
-                    {
-                        ItemEntity? ModItem = Data.Item;
-                        if (ModItem == null) continue;
-                        if (ModItem.activeType == EItemActiveType.Hidden) continue;
-                        switch (ModItem.type)
-                        {
-                            case EItemType.Potion:
-                                if (!__instance.unlockedPotions.Contains(ModItem.id))
-                                    __instance.unlockedPotions.Add(ModItem.id);
-                                break;
-                            case EItemType.StoneTablet:
-                                if (!__instance.unlockedStoneTablets.Contains(ModItem.id))
-                                    __instance.unlockedStoneTablets.Add(ModItem.id);
-                                break;
-                            default:
-                                if (!__instance.unlockedCharms.Contains(ModItem.id))
-                                    __instance.unlockedCharms.Add(ModItem.id);
-                                break;
-                        }
-                    }
                     foreach (int ID in BondingItems)
                     {
                         if (ItemDatabase.FindItemById(ID).isDual) continue;
@@ -2706,17 +2235,6 @@ namespace SPMod
                             __instance.unlockedCharms.Add(ID);
                     }
                 }
-            }
-        }
-
-        [HarmonyPatch(typeof(CombatManager))]
-        public static class CombatManager_Patch
-        {
-            [HarmonyPatch("Start")]
-            [HarmonyPostfix]
-            public static void Start_Postfix(CombatManager __instance)
-            {
-                __instance.elementalColors[EffectConstant.Wind] = EffectConstant.WindColor;
             }
         }
 
@@ -2737,45 +2255,9 @@ namespace SPMod
                     if (OrigFx != null && PlasmaFx != null)
                     {
                         bool Plasma = __instance.NetworkAttacker.GetCustomStatUnsafe(TextFile.PlasmaActive) > 0;
-                        bool ElectricIce = __instance.NetworkAttacker.GetCustomStatUnsafe(TextFile.ElectricIce) > 0;
+                        bool ElectricIce = __instance.NetworkAttacker.GetCustomStatUnsafe(ModText.ElectricIce) > 0;
                         if (!Plasma) __instance.loopFxPrefab = OrigFx;
                         else if (Plasma && ElectricIce) __instance.loopFxPrefab = PlasmaFx;
-                    }
-                }
-            }
-        }
-
-        [HarmonyPatch(typeof(CharacterDebuff_Electric))]
-        public static class CharacterDebuff_Electric_Patch
-        {
-            [HarmonyPatch("Attack")]
-            [HarmonyPostfix]
-            static void Attack_Postfix(CharacterDebuff_Electric __instance, UnitAvatar target, int stack, float damageRatio)
-            {
-                if (!__instance.NetworkAttacker) return;
-
-                UnitAvatar Player = __instance.NetworkAttacker;
-                if (Player.IsWeaponUseNet(WeaponIDs.LightningsWrath))
-                {
-                    if (!WeaponPatch.LightningsWrathEffect2.ContainsKey(Player))
-                    {
-                        if (!WeaponPatch.LightningsWrathEffect.ContainsKey(Player))
-                            WeaponPatch.LightningsWrathEffect[Player] = 1;
-                        else if (WeaponPatch.LightningsWrathEffect[Player] < 40)
-                        {
-                            WeaponPatch.LightningsWrathEffect[Player] += 1;
-                        }
-                    }
-                }
-                if (Player.IsWeaponUseNet(WeaponIDs.LightningFlash))
-                {
-                    if (stack > 1)
-                    {
-                        int Add = stack - 1;
-                        if (WeaponPatch.LightningFlashBuff.ContainsKey(Player))
-                            WeaponPatch.LightningFlashBuff[Player] += Add;
-                        else
-                            WeaponPatch.LightningFlashBuff[Player] = Add;
                     }
                 }
             }
@@ -2798,7 +2280,7 @@ namespace SPMod
                 UnitAvatar Player = __instance.NetworkAttacker;
                 int FreezeCount = 5 - Player.GetCustomStatUnsafe(TextFile.FreezeThreshold);
                 bool Plasma = Player.GetCustomStatUnsafe(TextFile.PlasmaActive) > 0;
-                bool ElectricIce = Player.GetCustomStatUnsafe(TextFile.ElectricIce) > 0;
+                bool ElectricIce = Player.GetCustomStatUnsafe(ModText.ElectricIce) > 0;
                 if (ElectricIce)
                 {
                     if (UnityEngine.Random.Range(0, 100) < Player.GetCustomStatUnsafe(TextFile.ElectricLuck))
@@ -2864,7 +2346,7 @@ namespace SPMod
                 Damage *= 1f + 0.25f * Player.GetCustomStatUnsafe(TextFile.FreezeThreshold);
                 Damage *= Player.GetStatMultiplier(TextFile.FreezeDamage);
                 Damage *= Player.GetStatMultiplier(TextFile.ElectricDamage);
-                Damage *= 1f + Player.GetCustomStatUnsafe(TextFile.DebuffDuration) * 0.01f * 0.5f;
+                Damage *= 1f + 0.5f * Player.GetStatPercent(TextFile.DebuffDuration);
                 return Damage;
             }
 
@@ -2875,7 +2357,7 @@ namespace SPMod
                 if (!__instance.NetworkAttacker) return true;
 
                 UnitAvatar Player = __instance.NetworkAttacker;
-                if (Player.GetCustomStatUnsafe(TextFile.ElectricIce) > 0)
+                if (Player.GetCustomStatUnsafe(ModText.ElectricIce) > 0)
                 {
                     bool Plasma = Player.GetCustomStatUnsafe(TextFile.PlasmaActive) > 0;
                     string DamageId = Plasma ? "[Star's Sephiria Mod]PlasmaCrystal" : "[Star's Sephiria Mod]ElectricIce";
@@ -2887,7 +2369,7 @@ namespace SPMod
                     if (Plasma)
                     {
                         damage.elementalType = EDamageElementalType.Chaos;
-                        damage.SetCustomColor(true, EffectConstant.PlasmaCrystalColor);
+                        damage.SetCustomColor(true, PlasmaCrystalColor);
                         RpcChimFxMethod_Plasma?.Invoke(UnitDatabase.GetDebuff("PLASMA"), [Player.netId, (Vector2)vector]);
                     }
                     else RpcChimFxMethod_Electric?.Invoke(CombatManager.Instance.electricDebuffPrefab, [Player.netId, (Vector2)vector]);
@@ -2906,7 +2388,7 @@ namespace SPMod
         static void UseFreezeEffect(CharacterDebuff_Frostbite DeBuff)
         {
             UnitAvatar Player = DeBuff.NetworkAttacker;
-            if (Player.IsWeaponUseNet(WeaponIDs.FrozenSmelt))
+            if (Player.IsModWeaponUseNet(WeaponIDs.FrozenSmelt))
             {
                 if (!WeaponPatch.FrozenSmeltEffect.ContainsKey(Player))
                     WeaponPatch.FrozenSmeltEffect[Player] = 10;
@@ -2917,9 +2399,9 @@ namespace SPMod
                         WeaponPatch.FrozenSmeltEffect[Player] = 20;
                 }
             }
-            if (Player.IsWeaponUseNet(WeaponIDs.GlacialBlade))
+            if (Player.IsModWeaponUseNet(WeaponIDs.GlacialBlade))
             {
-                float Time = 3f * (1f + Player.GetCustomStatUnsafe("BUFFDURATION") * 0.01f);
+                float Time = 3f * Player.GetStatMultiplier("BUFFDURATION");
                 WeaponPatch.GlacialBladeEffect[Player] = new Timer(Time, true, true);
             }
         }
@@ -2930,31 +2412,13 @@ namespace SPMod
             {
                 float Rand = UnityEngine.Random.Range(0f, 360f);
                 float Damage = Player.GetCustomStatUnsafe(TextFile.IceDamage) * 0.5f;
-                Damage *= 1f + Player.GetCustomStatUnsafe(TextFile.FinalWeaponDamage) * 0.01f;
+                Damage *= Player.GetStatMultiplier(TextFile.FinalWeaponDamage);
                 Damage *= Player.GetStatMultiplier(TextFile.FreezeDamage, true);
                 for (float i = 0f; i < 360f; i += 360f / Stack)
                 {
                     Vector2 Offset = HorayUtility.GetVector2FromAngle(i + Rand);
                     Vector3 Pos = Target.transform.position + (Vector3)Offset * 2f;
                     Bullet.Pool.Spawn(Pro, Target.transform.position, true, EDamageFromType.None, "[Star's Sephiria Mod]IceSpike", Damage, 0, 0f, Player, Player.GetHostileFactionLayers(EDamageFromType.None), 0.3f, Target.transform.position, Pos, null, null, 0f, EDamageElementalType.Ice);
-                }
-            }
-        }
-
-        [HarmonyPatch(typeof(NetworkClient))]
-        public static class NetworkClient_Patch
-        {
-            [HarmonyPatch("GetPrefab")]
-            [HarmonyPostfix]
-            static void GetPrefab_Prefix(uint assetId, ref GameObject prefab, ref bool __result)
-            {
-                if (StarSephiriaMod.registered.TryGetValue(assetId, out var modPrefab) && modPrefab != null)
-                {
-                    if (modPrefab is GameObject Target)
-                    {
-                        prefab = Target;
-                        __result = true;
-                    }
                 }
             }
         }
@@ -2968,16 +2432,12 @@ namespace SPMod
             {
                 if (owner != null && owner.Leader != null && owner.Leader is PlayerAvatar)
                     canBeTransparentOnMultiplayer = true;
-                if (__instance.gameObject != null && DisplayCustomStats)
+                if (__instance.gameObject != null && ToolBoxDebug.DisplayCustomStats)
                 {
                     string prefabName = __instance.gameObject.name.Replace("(Clone)", "");
-                    StarSephiriaMod.LogInfo($"子弹生成: {prefabName}, 伤害：{damage}, 来源：{owner?.name}");
-                    StarSephiriaMod.LogInfo($"子弹移动类型：{__instance.MoveModule.GetType()}");
-                    StarSephiriaMod.LogInfo($"子弹死亡类型：{__instance.DestroyModule.GetType()}");
-                    if (!Projectile.ContainsKey(prefabName))
-                    {
-                        Projectile.Add(prefabName, __instance.gameObject);
-                    }
+                    StarSephiriaMod.LogInfoProjectile($"子弹生成: {prefabName}, 伤害：{damage}, 来源：{owner?.name}");
+                    StarSephiriaMod.LogInfoProjectile($"子弹移动类型：{__instance.MoveModule.GetType()}");
+                    StarSephiriaMod.LogInfoProjectile($"子弹死亡类型：{__instance.DestroyModule.GetType()}");
                 }
             }
 
@@ -3001,14 +2461,10 @@ namespace SPMod
             {
                 if (owner != null && owner.Leader != null && owner.Leader is PlayerAvatar)
                     canBeTransparentOnMultiplayer = true;
-                if (__instance.gameObject != null && DisplayCustomStats)
+                if (__instance.gameObject != null && ToolBoxDebug.DisplayCustomStats)
                 {
                     string prefabName = __instance.gameObject.name.Replace("(Clone)", "");
-                    StarSephiriaMod.LogInfoBoss($"近战生成: {prefabName}, 伤害：{damage}, 来源：{owner?.name}");
-                    if (!Projectile.ContainsKey(prefabName))
-                    {
-                        Projectile.Add(prefabName, __instance.gameObject);
-                    }
+                    StarSephiriaMod.LogInfoProjectile($"近战生成: {prefabName}, 伤害：{damage}, 来源：{owner?.name}");
                 }
             }
         }
@@ -3033,106 +2489,6 @@ namespace SPMod
             }
         }
 
-        [HarmonyPatch(typeof(Object))]
-        public static class Object_Patch
-        {
-            private static bool IsModPrefab(Object Original)
-            {
-                if (Original == null) return false;
-                if (Original is Component Component) Original = Component.gameObject;
-                return StarSephiriaMod.ModPrefabs.Contains(Original);
-            }
-
-            [HarmonyPatch("Internal_InstantiateSingle")]
-            [HarmonyPostfix]
-            static void Internal_InstantiateSingle_Postfix(ref Object __result, Object data, Vector3 pos, Quaternion rot)
-            {
-                if (IsModPrefab(data)) __result = TryPatch(__result);
-            }
-
-            [HarmonyPatch("Internal_CloneSingle", [typeof(Object)])]
-            [HarmonyPostfix]
-            static void Internal_CloneSingle_Postfix(ref Object __result, Object data)
-            {
-                if (IsModPrefab(data)) __result = TryPatch(__result);
-            }
-
-            [HarmonyPatch("Instantiate", [typeof(Object), typeof(Vector3), typeof(Quaternion), typeof(Transform)])]
-            [HarmonyPostfix]
-            static void Instantiate_Postfix(ref Object __result, Object original, Vector3 position, Quaternion rotation, Transform parent)
-            {
-                if (IsModPrefab(original)) __result = TryPatch(__result);
-            }
-
-            [HarmonyPatch("Instantiate", [typeof(Object), typeof(Vector3), typeof(Quaternion)])]
-            [HarmonyPostfix]
-            static void Instantiate_Postfix(ref Object __result, Object original, Vector3 position, Quaternion rotation)
-            {
-                if (IsModPrefab(original)) __result = TryPatch(__result);
-            }
-
-            [HarmonyPatch("Instantiate", [typeof(Object), typeof(Transform), typeof(bool)])]
-            [HarmonyPostfix]
-            static void Instantiate_Postfix(ref Object __result, Object original, Transform parent, bool instantiateInWorldSpace)
-            {
-                if (IsModPrefab(original)) __result = TryPatch(__result);
-            }
-
-            [HarmonyPatch("Instantiate", [typeof(Object), typeof(Transform)])]
-            [HarmonyPostfix]
-            static void Instantiate_Postfix(ref Object __result, Object original, Transform parent)
-            {
-                if (IsModPrefab(original)) __result = TryPatch(__result);
-            }
-
-            public static Object TryPatch(Object clone)
-            {
-                GameObject? Target;
-                if (clone is GameObject go)
-                {
-                    Target = go;
-                }
-                else if (clone is Component comp)
-                {
-                    Target = comp.gameObject;
-                }
-                else
-                {
-                    return clone;
-                }
-
-                ModAssetId AssetId = Target.GetComponent<ModAssetId>();
-                if (Target.GetComponent<NetworkIdentity>() == null && AssetId != null)
-                {
-                    NetworkIdentity netId = Target.AddComponent<NetworkIdentity>();
-                    SetModAssetId(netId, AssetId.AssetId);
-
-                    StarSephiriaMod.LogInfo($"已经为复制体 {Target.name} 挂上NetworkIdentity");
-                    if (Target.GetComponent<ComboEffectBase>() is ComboEffectBase combo)
-                    {
-                        combo.enabled = true;
-                    }
-                    if (Target.GetComponent<Charm_Basic>() is Charm_Basic charm)
-                    {
-                        charm.enabled = true;
-                    }
-                    if (Target.GetComponent<ChargingCharm>() is ChargingCharm Charging)
-                    {
-                        Charging.enabled = true;
-                    }
-                    if (Target.GetComponent<CharacterDebuff>() is CharacterDebuff DeBuff)
-                    {
-                        DeBuff.enabled = true;
-                    }
-                }
-                if (Target.GetComponent<ModSpawnTemplate>() != null && !Target.activeSelf)
-                {
-                    Target.SetActive(true);
-                }
-                return clone;
-            }
-        }
-
         [HarmonyPatch(typeof(PotionEffect_ElementalDamageBoost))]
         public static class PotionEffect_ElementalDamageBoost_Patch
         {
@@ -3142,7 +2498,7 @@ namespace SPMod
             {
                 Tools.GetHighestDamageElemental(avatar, out string BaseName);
                 if (!Tools.GetKeyWordToStatus(BaseName, out string StatusId)) return true;
-                int Type = EffectConstant.BaseStatsName.IndexOf(BaseName);
+                int Type = BaseStatsName.IndexOf(BaseName);
 
                 avatar.AddOrphanedStatusInstance(StatusDatabase.CreateStatusEntity(StatusId, __instance.potionEffectValue));
                 if (avatar.connectionToClient != null)
@@ -3197,32 +2553,5 @@ namespace SPMod
             }
         }
 
-        [HarmonyPatch(typeof(SpriteFx_Simple))]
-        public static class SpriteFx_Simple_Patch
-        {
-            private sealed class VisibilityHolder
-            {
-                public ModFxVisibility? Value;
-                public bool Resolved;
-            }
-
-            // 弱引用缓存：FX 池每次存档重建，用 ConditionalWeakTable 避免旧实例泄漏。
-            private static readonly ConditionalWeakTable<SpriteFx_Simple, VisibilityHolder> VisibilityCache = new();
-
-            [HarmonyPatch("SetColor")]
-            [HarmonyPostfix]
-            static void SetColor_Postfix(SpriteFx_Simple __instance, Color color)
-            {
-                if (__instance == null) return;
-
-                VisibilityHolder Holder = VisibilityCache.GetOrCreateValue(__instance);
-                if (!Holder.Resolved)
-                {
-                    Holder.Value = __instance.GetComponent<ModFxVisibility>();
-                    Holder.Resolved = true;
-                }
-                Holder.Value?.SetBaseColor(color);
-            }
-        }
     }
 }

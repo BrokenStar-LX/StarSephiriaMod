@@ -18,7 +18,7 @@ namespace SPMod.ModContent
             return
             [
                 new("Mult", text + "%", GetPositiveColor(virtualLevelOffset)),
-                new("Damage", text2,  EffectConstant.WeaponColor),
+                new("Damage", text2,  WeaponColor),
             ];
         }
         protected override void OnEnabledEffect()

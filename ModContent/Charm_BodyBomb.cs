@@ -1,4 +1,4 @@
-﻿using Mirror;
+using Mirror;
 using SPMod.Tool;
 using UnityEngine;
 
@@ -136,7 +136,7 @@ namespace SPMod.ModContent
         public float GetDamage(UnitAvatar avatar)
         {
             float Value = MaxByLevel.SafeRandomAccess(CurrentLevelToIdx());
-            Value *= 1f + avatar.GetCustomStatUnsafe(TextFile.FollowerDamage) * 0.01f;
+            Value *= avatar.GetStatMultiplier(TextFile.FollowerDamage);
             return Value;
         }
 

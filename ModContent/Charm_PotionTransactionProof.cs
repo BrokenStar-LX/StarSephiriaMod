@@ -1,4 +1,4 @@
-﻿using Mirror;
+using Mirror;
 using SPMod.Tool;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,7 +18,7 @@ namespace SPMod.ModContent
         private float NextBroadcastTime = 0f;
         public override Loc.KeywordValue[] BuildKeywords(UnitAvatar avatar, int level, int virtualLevelOffset, bool showAllLevel, bool ignoreAvatarStatus)
         {
-            float UseCoin = Stack * Expenses / (1f + avatar.GetCustomStatUnsafe(TextFile.Negotiation) * 0.01f);
+            float UseCoin = Stack * Expenses / (avatar.GetStatMultiplier(TextFile.Negotiation));
             return
             [
                 new("UseCoin", ((int)UseCoin).ToString(), Color.yellow),
@@ -154,7 +154,7 @@ namespace SPMod.ModContent
             }
             if (!UseShootBack) return;
 
-            float UseCoin = Stack * Expenses / (1f + NetworkAvatar.GetCustomStatUnsafe(TextFile.Negotiation) * 0.01f);
+            float UseCoin = Stack * Expenses / (NetworkAvatar.GetStatMultiplier(TextFile.Negotiation));
             if (NetworkAvatar.Money < (int)UseCoin)
             {
                 UseShootBack = false;
@@ -186,7 +186,7 @@ namespace SPMod.ModContent
         {
             if (UIManager.Instance != null)
             {
-                UIManager.Pool.Spawn<UI_DamageParticle>(NetworkAvatar.transform.position + (Vector3)Random.insideUnitCircle).SetDamage(Text, EffectConstant.CritColor);
+                UIManager.Pool.Spawn<UI_DamageParticle>(NetworkAvatar.transform.position + (Vector3)Random.insideUnitCircle).SetDamage(Text, CritColor);
             }
         }
 

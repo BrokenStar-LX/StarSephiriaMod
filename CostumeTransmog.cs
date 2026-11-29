@@ -52,7 +52,7 @@ namespace SPMod
             else TransmogSkin[Player.Name] = SkinID;
             SaveManager.Current?.SetString(SaveKey(Player.Name), SkinID ?? "");
             RefreshOutfit(Player);
-            if (Player.isOwned) ModNetwork.SendTransmogSet(Player, SkinID ?? "");
+            if (Player.isOwned) SpModNetwork.SendTransmogSet(Player, SkinID ?? "");
         }
 
         public static void ClearTransmog(PlayerAvatar Player) => SetTransmog(Player, "");
@@ -77,8 +77,8 @@ namespace SPMod
 
             LoadSaved(Player.Name);
             if (TransmogSkin.TryGetValue(Player.Name, out string Saved) && !string.IsNullOrEmpty(Saved))
-                ModNetwork.SendTransmogSet(Player, Saved);
-            ModNetwork.SendTransmogSync(Player);
+                SpModNetwork.SendTransmogSet(Player, Saved);
+            SpModNetwork.SendTransmogSync(Player);
             RefreshOutfit(Player);
         }
 

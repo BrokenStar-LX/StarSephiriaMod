@@ -1,4 +1,4 @@
-﻿using SPMod.Tool;
+using SPMod.Tool;
 using System;
 using static SPMod.Tool.ModuleComponents;
 using static UnityEngine.UI.GridLayoutGroup;
@@ -56,8 +56,7 @@ namespace SPMod.ModContent
                 UnitAvatar Player = NetworkAvatar;
                 if (Player.Inventory)
                 {
-                    ComboEffectBase Combo = Player.Inventory.FindComboEffect("DARKCLOUD");
-                    if (Combo != null && Combo is ComboEffect_DarkCloud Effect)
+                    if (Player.GetComboEffect<ComboEffect_DarkCloud>(TextFile.Combo_DarkCloud) is ComboEffect_DarkCloud Effect)
                         Effect.AddCloud(1);
                 }
             }

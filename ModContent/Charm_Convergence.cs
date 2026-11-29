@@ -59,7 +59,7 @@ namespace SPMod.ModContent
             {
                 float Damage = CalculateDamage(this);
                 var Dam = DamageInstance.GetDamage(NetworkAvatar, DamageId, avatar.transform.position, 4294967295L, Damage, EDamageType.Slice, EDamageFromType.None, Vector2.zero, 0, 0f);
-                Dam.elementalType = EffectConstant.Wind;
+                Dam.elementalType = ModElements.Wind;
                 Dam.criticalChancePercent = -99999;
                 avatar.ApplyDamage(Dam);
 

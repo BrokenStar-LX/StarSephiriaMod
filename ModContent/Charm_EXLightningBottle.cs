@@ -1,4 +1,4 @@
-﻿
+
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -50,8 +50,7 @@ namespace SPMod.ModContent
             {
                 Falg = false;
                 CooldownTimer.time = SpeedByLevel.SafeRandomAccess(CurrentLevelToIdx());
-                ComboEffectBase comboEffectBase = NetworkAvatar.Inventory.FindComboEffect("DARKCLOUD");
-                if (comboEffectBase != null && comboEffectBase.isEnabled && comboEffectBase is ComboEffect_DarkCloud comboEffect_DarkCloud)
+                if (NetworkAvatar.GetComboEffect<ComboEffect_DarkCloud>(TextFile.Combo_DarkCloud) is ComboEffect_DarkCloud comboEffect_DarkCloud && comboEffect_DarkCloud.isEnabled)
                     comboEffect_DarkCloud.UseCloud(true);
             }
         }
