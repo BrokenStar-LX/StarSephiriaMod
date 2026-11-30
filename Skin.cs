@@ -18,6 +18,20 @@ namespace SPMod
             {
                 if (!owner) return false;
                 if (!ModConfig.Instance.EnableWeaponModifier) return false;
+                WeaponSimple? weapon = owner.GetComponent<WeaponControllerSimple>()?.currentWeapon;
+                if (weapon == null) return false;
+                if (weapon.entityId != WeaponIDs.FamedSwordMuramasa) return false;
+                if (weapon is WeaponSimple_Katana Katana)
+                {
+                    return !Katana.isBladeSheathed;
+                }
+                return false;
+            },["katana_Sheath_Speed_1"], "Weapon.FamedSwordMuramasa"));
+
+            Skin.Add(new SpriteReplaceData(owner =>
+            {
+                if (!owner) return false;
+                if (!ModConfig.Instance.EnableWeaponModifier) return false;
                 return owner.GetCustomStatUnsafe(TextFile.FlameSwordFrost) > 0;
             },
             [

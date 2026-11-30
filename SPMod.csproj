@@ -163,6 +163,7 @@
     <None Remove="Sprites\ModEffectHUD_Rosion.png" />
     <None Remove="Sprites\ModEffectHUD_SpearofZeus.png" />
     <None Remove="Sprites\ModEffectHUD_ThunderBeast.png" />
+    <None Remove="Sprites\ModEffectHUD_FamedSwordMuramasa.png" />
     <None Remove="Sprites\Negotiator.png" />
     <None Remove="Sprites\Paladin.png" />
     <None Remove="Sprites\Priest.png" />
@@ -328,6 +329,7 @@
     <EmbeddedResource Include="Sprites\ModEffectHUD_EnergyStorage.png" />
     <EmbeddedResource Include="Sprites\ModEffectHUD_Natural.png" />
     <EmbeddedResource Include="Sprites\ModEffectHUD_Shield.png" />
+    <EmbeddedResource Include="Sprites\ModEffectHUD_FamedSwordMuramasa.png" />
     <EmbeddedResource Include="Sprites\EffectFx\**\*.png" />
     <EmbeddedResource Include="Sprites\UnitAvatar\**\*.png" />
     <EmbeddedResource Include="Sprites\Bullet\**\*.png" />

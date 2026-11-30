@@ -36,12 +36,19 @@ namespace SPMod
     [HarmonyPatch]
     public static partial class StarSephiriaPatches
     {
+        /// <summary>外部模组修改最大被动点数的回调。</summary>
+        public delegate void MaxPassivePointModifier(PlayerAvatar Player, ref int AddPassivePoint);
+
+        /// <summary>
+        /// 计算最大被动点数时触发；外部模组可以对 <paramref name="AddPassivePoint"/> 追加/减少点数。
+        /// </summary>
+        public static event MaxPassivePointModifier? OnUpdateMaxPassivePoint;
+
         public static readonly FieldInfo OnEvadeField = AccessTools.Field(typeof(UnitAvatar), "OnEvade");
         public static readonly FieldInfo OnCounterField = AccessTools.Field(typeof(UnitAvatar), "OnCounter");
         public static readonly FieldInfo OnParryField = AccessTools.Field(typeof(UnitAvatar), "OnParry");
         public static readonly FieldInfo OnGuardSucceededField = AccessTools.Field(typeof(UnitAvatar), "OnGuardSucceeded");
         public static readonly FieldInfo OnHpChangedServersideField = AccessTools.Field(typeof(UnitAvatar), "OnHpChangedServerside");
-        public static readonly FieldInfo isDodgeInvincibleAppliedField = AccessTools.Field(typeof(UnitAvatar), "isDodgeInvincibleApplied");
         public static readonly FieldInfo curShieldDatasField = AccessTools.Field(typeof(UnitAvatar), "curShieldDatas");
         public static readonly FieldInfo OnCostumeChangedClientsideField = AccessTools.Field(typeof(PlayerAvatar), "OnCostumeChangedClientside");
         public static readonly MethodInfo RegisterInternalMethod = AccessTools.Method(typeof(MiracleDatabase), "RegisterInternal");
@@ -121,10 +128,6 @@ namespace SPMod
                 __instance.OnAddedDebuffOnTarget += OnAddBuff;
                 __instance.OnAttackUnitBeforeOperation += OnModifyAttack;
                 __instance.OnAttackUnitBeforeOperation_AsLeader += OnModifyAttack_AsLeader;
-                __instance.OnEvade += OnEvade;
-                __instance.OnCounter += OnCounter;
-                __instance.OnParry += OnParry;
-                __instance.OnGuardSucceeded += OnGuard;
             }
 
             private static void OnAddNewDebuff(CharacterDebuff DeBuff)
@@ -236,24 +239,112 @@ namespace SPMod
                 damage.elementalType = EDamageElementalType.Chaos;
                 damage.SetCustomColor(true, new Color(0.72f, 0.44f, 0.82f, 1f));
                 Target.ApplyDamage(damage);
+                ModFxPool.Spawn("PurpleJacketFx", Target.TopdownActor.Position_Center, Player.isOwned ? 1 : 0);
+                ModNetwork.SendWeaponFx(Player.netId, Target.TopdownActor.Position_Center, SpModFxEvents.WeaponFxPurpleJacket);
             }
 
-            private static void OnHit(DamageInstance Damage)
+            /// <summary>
+            /// 受击者为玩家的专用处理：实际受伤、防御/完美防御、格挡后的通用效果。
+            /// </summary>
+            internal static void OnPlayerHit(DamageInstance Damage, int Type, UnitAvatar? Attacker, PlayerAvatar Player)
             {
-                if (Damage.origin is UnitAvatar NPC)
+                if (Type != CombatHitType.Hit &&
+                    Type != SpModHitTypes.SpecialEvade &&
+                    (Type < CombatHitType.Guard || Type > CombatHitType.DashEvade))
                 {
-                    if (Damage.victim is PlayerAvatar Player)
+                    return; // 其他模组的自定义类型不参与 SPMod 逻辑
+                }
+
+                // 实际受伤：原 OnHit
+                if (Type == CombatHitType.Hit)
+                {
+                    if (Attacker != null && Attacker.monsterType == EMonsterType.Boss && Damage.damage > 0)
+                        AddBossRosion(Player);
+                    return;
+                }
+
+                // 防御/完美防御：原 OnGuard 的格挡计数
+                if (Type == CombatHitType.Guard || Type == CombatHitType.PerfectGuard)
+                {
+                    bool Perfect = Type == CombatHitType.PerfectGuard;
+                    if (!GuardDeBuff.ContainsKey(Player) && ModConfig.HardMode > 0)
                     {
-                        if (NPC.monsterType == EMonsterType.Boss && Damage.damage > 0)
-                        {
-                            if (!RosionTime.ContainsKey(Player) || RosionTime.TryGetValue(Player, out float Time) && Time <= 0f)
-                            {
-                                Player.AddOrphanedStatusInstance(StatusDatabase.CreateStatusEntity("CURRENT_ROSION/1"));
-                                if (RosionList.Contains(Player)) Player.SetEffectHUDValue("CurrentRosion", Player.GetRosionStack().ToString());
-                                RosionTime[Player] = 0.75f;
-                            }
-                        }
+                        GuardDeBuff.Add(Player, new Counter(20, 3f));
+                        Player.CreateEffectHUD("Shield", "GuardDeBuff");
                     }
+                    if (GuardDeBuff.TryGetValue(Player, out Counter? Guard))
+                    {
+                        Guard.Count += Perfect ? 1 : 2;
+                        Player.SetEffectHUDValue("GuardDeBuff", Guard.Count.ToString());
+                    }
+                }
+
+                if (Type == CombatHitType.Counter && Player.IsModWeapon(WeaponIDs.FamedSwordMuramasa))
+                {
+                    float Time = 3f * Player.GetStatMultiplier(TextFile.BuffDuration);
+                    WeaponPatch.FamedSwordMuramasaTime[Player] = new Timer(Time);
+                    Player.CreateEffectHUD("FamedSwordMuramasa", "FamedSwordMuramasa");
+                }//村正
+
+                // 原 OnBlockDamage 的通用效果：所有格挡/招架/闪避事件（仅玩家）
+                if (Attacker != null)
+                {
+                    bool falg = Type == CombatHitType.Guard || Type == CombatHitType.Evade;
+                    if (ModConfig.HardMode >= 4 && Type == SpModHitTypes.SpecialEvade && UnityEngine.Random.Range(0, 100) < 33)
+                        falg = true;
+                    if (falg && Attacker.monsterType == EMonsterType.Boss && Damage.damage > 0)
+                        AddBossRosion(Player);
+                }
+                if (Player.IsModWeaponUseNet(WeaponIDs.WinterSmithsDraftblade, WeaponIDs.SilenceofEverfrost, WeaponIDs.FragmentofNastrond))
+                {
+                    float Time = 6f * Player.GetStatMultiplier(TextFile.BuffDuration);
+                    WeaponPatch.DraftbladeAttack[Player] = new Timer(Time, false);
+                }
+                if (ModTools.CostumeSkinUse(Player.Name, "Otter_3", false))
+                {
+                    float Time = 6f * Player.GetStatMultiplier(TextFile.BuffDuration);
+                    StarSephiriaMod.Otter3_AddCrit[Player] = new Timer(Time);
+                }
+            }
+
+            /// <summary>
+            /// 任意 UnitAvatar 受击者的通用处理：只保留闪避反击（含同伴等非玩家单位）。
+            /// </summary>
+            internal static void OnCombatHit(DamageInstance Damage, int Type, UnitAvatar? Attacker, UnitAvatar? Victim)
+            {
+                if (Type != CombatHitType.Evade && Type != CombatHitType.DashEvade && Type != SpModHitTypes.SpecialEvade)
+                    return;
+                if (Victim is UnitAvatar EvadePlayer && Attacker is UnitAvatar NPC)
+                {
+                    float Value = EvadePlayer.GetStatMultiplier(ModText.StrikeBack);
+                    float Value2 = EvadePlayer.GetStatMultiplier(TextFile.Evasion);
+                    if (EvadePlayer.Leader != null)
+                    {
+                        float AddValue = EvadePlayer.Leader.GetStatMultiplier(ModText.CompanionStrikeBack);
+                        Value += EvadePlayer.Leader.GetStatMultiplier(ModText.StrikeBack) * AddValue;
+                        Value2 += EvadePlayer.Leader.GetStatMultiplier(TextFile.Evasion) * AddValue;
+                    }
+                    if (Value > 0 && !StrikeBackTime.ContainsKey(EvadePlayer))
+                    {
+                        float CounterDamage = Value * Value2;
+                        string Id = "[Star's Sephiria Mod]Counterattack";
+                        if (CounterDamage > 0)
+                        {
+                            var Dam = DamageInstance.GetDamage(EvadePlayer, Id, NPC.transform.position, 4294967295L, CounterDamage, EDamageType.Slice, EDamageFromType.DirectAttack, Vector2.zero, 0, 0f);
+                            NPC.ApplyDamage(Dam);
+                        }
+                        StrikeBackTime[EvadePlayer] = new Timer(0.5f);
+                    }
+                }
+            }
+
+            private static void AddBossRosion(PlayerAvatar Player)
+            {
+                if (!RosionTime.ContainsKey(Player) || RosionTime.TryGetValue(Player, out float Time) && Time <= 0f)
+                {
+                    Player.AddOrphanedStatusInstance(StatusDatabase.CreateStatusEntity("CURRENT_ROSION/1"));
+                    if (RosionList.Contains(Player)) Player.SetEffectHUDValue("CurrentRosion", Player.GetRosionStack().ToString());
+                    RosionTime[Player] = 0.75f;
                 }
             }
 
@@ -366,114 +457,6 @@ namespace SPMod
                 }
             }
 
-            private static void OnGuard(DamageInstance damage, bool Perfect)
-            {
-                string Message = Perfect ? "PerfectGuard" : "Guard";
-                if (damage.victim is PlayerAvatar Player)
-                {
-                    if (!GuardDeBuff.ContainsKey(Player) && ModConfig.HardMode > 0)
-                    {
-                        GuardDeBuff.Add(Player, new Counter(20, 3f));
-                        Player.CreateEffectHUD("Shield", "GuardDeBuff");
-                    }
-                    if (GuardDeBuff.TryGetValue(Player, out Counter? Guard))
-                    {
-                        Guard.Count += Perfect ? 1 : 2;
-                        Player.SetEffectHUDValue("GuardDeBuff", Guard.Count.ToString());
-                    }
-                }
-                OnBlockDamage(damage, Message);
-            }
-
-            private static void OnParry(DamageInstance damage)
-            {
-                OnBlockDamage(damage, "Parry");
-            }
-
-            private static void OnCounter(DamageInstance damage)
-            {
-                OnBlockDamage(damage, "Counter");
-            }
-
-            private static void OnEvade(DamageInstance damage)
-            {
-                string Message = "Evade";
-                if (isDodgeInvincibleAppliedField != null)
-                {
-                    if (damage.victim is PlayerAvatar EPlayer)
-                    {
-                        NestedBoolean isDodgeInvincibleApplied = (NestedBoolean)isDodgeInvincibleAppliedField.GetValue(EPlayer);
-                        if (isDodgeInvincibleApplied.IsTrue()) Message = "DashEvade";
-                    }
-                }
-                if (damage.flag == "UseSpecialEvade")
-                    Message = "SpecialEvade";
-                OnBlockDamage(damage, Message);
-
-                if (damage.victim is UnitAvatar Player)
-                {
-                    if (damage.origin is UnitAvatar NPC)
-                    {
-                        float Value = Player.GetStatMultiplier(ModText.StrikeBack);
-                        float Value2 = Player.GetStatMultiplier(TextFile.Evasion);
-                        if (Player.Leader != null)
-                        {
-                            float AddValue = Player.Leader.GetStatMultiplier(ModText.CompanionStrikeBack);
-                            Value += Player.Leader.GetStatMultiplier(ModText.StrikeBack) * AddValue;
-                            Value2 += Player.Leader.GetStatMultiplier(TextFile.Evasion) * AddValue;
-                        }
-                        if (Value > 0 && !StrikeBackTime.ContainsKey(Player))
-                        {
-                            float Damage = Value * Value2;
-                            string Id = "[Star's Sephiria Mod]Counterattack";
-                            if (Damage > 0)
-                            {
-                                var Dam = DamageInstance.GetDamage(Player, Id, NPC.transform.position, 4294967295L, Damage, EDamageType.Slice, EDamageFromType.DirectAttack, Vector2.zero, 0, 0f);
-                                NPC.ApplyDamage(Dam);
-                            }
-                            StrikeBackTime[Player] = new Timer(0.5f);
-                        }
-                    }
-                }
-            }
-
-            private static void OnBlockDamage(DamageInstance damage, string Type)
-            {
-                if (damage.victim is PlayerAvatar Player)
-                {
-                    if (damage.origin is UnitAvatar NPC)
-                    {
-                        bool falg = (Type == "Guard" || Type == "Evade");
-                        if (ModConfig.HardMode >= 4)
-                        {
-                            if (Type == "SpecialEvade" && UnityEngine.Random.Range(0, 100) < 33)
-                                falg = true;
-                        }
-                        if (falg)
-                        {
-                            if (NPC.monsterType == EMonsterType.Boss && damage.damage > 0)
-                            {
-                                if (!RosionTime.ContainsKey(Player) || RosionTime.TryGetValue(Player, out float Time) && Time <= 0f)
-                                {
-                                    Player.AddOrphanedStatusInstance(StatusDatabase.CreateStatusEntity("CURRENT_ROSION/1"));
-                                    if (RosionList.Contains(Player)) Player.SetEffectHUDValue("CurrentRosion", Player.GetRosionStack().ToString());
-                                    RosionTime[Player] = 0.75f;
-                                }
-                            }
-                        }
-                    }
-                    if (Player.IsModWeaponUseNet(WeaponIDs.WinterSmithsDraftblade, WeaponIDs.SilenceofEverfrost, WeaponIDs.FragmentofNastrond))
-                    {
-                        float Time = 6f * Player.GetStatMultiplier("BUFFDURATION");
-                        WeaponPatch.DraftbladeAttack[Player] = new Timer(Time, false);
-                    }
-                    if (ModTools.CostumeSkinUse(Player.Name, "Otter_3", false))
-                    {
-                        float Time = 6f * Player.GetStatMultiplier("BUFFDURATION");
-                        StarSephiriaMod.Otter3_AddCrit[Player] = new Timer(Time);
-                    }
-                }
-            }
 
             [HarmonyPatch("OnStopServer")]
             [HarmonyPostfix]
@@ -482,10 +465,6 @@ namespace SPMod
                 __instance.OnAddedDebuffOnTarget -= OnAddBuff;
                 __instance.OnAddedDebuff -= OnAddNewDebuff;
                 __instance.OnAttackUnitBeforeOperation -= OnModifyAttack;
-                __instance.OnEvade -= OnEvade;
-                __instance.OnCounter -= OnCounter;
-                __instance.OnParry -= OnParry;
-                __instance.OnGuardSucceeded -= OnGuard;
                 if (__instance is PlayerAvatar HudPlayer)
                     PlayerAvatar_Patches.RemoveHudState(HudPlayer);
                 SpModNetwork.RemoveHudCache(__instance);
@@ -682,16 +661,6 @@ namespace SPMod
                         Monster.Add(Date);
                     }
                 }//独立怪物属性加成
-            }
-
-            [HarmonyPatch("ApplyDamage")]
-            [HarmonyPostfix]
-            static void ApplyDamage_Postfix(UnitAvatar __instance, DamageInstance damage, ref EApplyDamageResult __result)
-            {
-                if (__result != EApplyDamageResult.Success)
-                    return;
-
-                OnHit(damage);
             }
 
             [HarmonyPatch("GetEvasionChancePercent")]
@@ -1201,6 +1170,14 @@ namespace SPMod
                 __instance.UpdateModEffectTime(ref WeaponPatch.LightningsWrathTime);
                 __instance.UpdateModEffectTime(ref WeaponPatch.FiaolasJudgmentStaffBuff);
                 __instance.UpdateModEffectTime(ref WeaponPatch.GlacialBladeEffect);
+                __instance.UpdateModEffectTime(ref WeaponPatch.FamedSwordMuramasaTime, Effect =>
+                {
+                    float Ratio = WeaponPatch.FamedSwordMuramasaTime[Effect].Ratio;
+                    Effect.SetEffectHUDFillAmount("FamedSwordMuramasa", 1f - Ratio);
+                }, End =>
+                {
+                    End.DestroyEffectHUD("FamedSwordMuramasa");
+                });
                 __instance.UpdateModEffectTime(ref WeaponPatch.LightningsWrathEffect2, Effect =>
                 {
                     float Ratio = WeaponPatch.LightningsWrathEffect2[Effect].Ratio;
@@ -1457,7 +1434,7 @@ namespace SPMod
                     StarSephiriaMod.CostumeSkinType[__instance.Name] = SkinGuid;
                     if (ModConfig.Instance.EnableCostumeModifier)
                         StarSephiriaMod.CostumeSkinKey[__instance.Name] =
-                            StarSephiriaMod.CostumeSkinIdToName.TryGetValue(SkinGuid, out string SkinKey) ? SkinKey : "";
+                            CostumeSkins.TryGetName(SkinGuid, out string SkinKey) ? SkinKey : "";
                     else
                         StarSephiriaMod.CostumeSkinKey.SafeRemove(__instance.Name);
                 }
@@ -1474,7 +1451,7 @@ namespace SPMod
                 StarSephiriaMod.CostumeSkinType[__instance.Name] = SkinGuid;
                 if (ModConfig.Instance.EnableCostumeModifier)
                     StarSephiriaMod.CostumeSkinKey[__instance.Name] =
-                        StarSephiriaMod.CostumeSkinIdToName.TryGetValue(SkinGuid, out string SkinKey) ? SkinKey : "";
+                        CostumeSkins.TryGetName(SkinGuid, out string SkinKey) ? SkinKey : "";
                 else
                     StarSephiriaMod.CostumeSkinKey.SafeRemove(__instance.Name);
                 StarSephiriaMod.InitializeModStat(__instance.Name);
@@ -1667,6 +1644,9 @@ namespace SPMod
                 {
                     AddPassivePoint += Hard * 5;
                 }
+
+                // 给外部模组追加/减少被动点数的入口。
+                OnUpdateMaxPassivePoint?.Invoke(__instance, ref AddPassivePoint);
                 if (StarSephiriaMod.AddPassivePoint.TryGetValue(__instance.Name, out int OldAddPoint))
                 {
                     if (OldAddPoint != AddPassivePoint)
@@ -2171,9 +2151,15 @@ namespace SPMod
             static void CurrentStoneTabletsCount_Postfix(GridInventory __instance, ref int __result)
             {
                 int Stack = __instance.stoneTablets.Count;
-                foreach (StoneTablet tablet in __instance.stoneTablets.Values)
+                foreach (StoneTablet tablet in __instance.stoneTablets.Values.ToList())
                 {
                     if (tablet.entityID == 2101)
+                        Stack += 1;
+                }
+                foreach (FixedEngraving engraving in __instance.fixedEngravingsOnServer.ToList())
+                {
+                    Stack += 1;
+                    if (engraving.entityID == 2101)
                         Stack += 1;
                 }
                 __result = Stack;

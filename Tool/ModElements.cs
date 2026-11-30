@@ -39,5 +39,16 @@ namespace SPMod.Tool
     {
         public const byte WeaponFxShadowThorns = 2;
         public const byte WeaponFxWindForge = 3;
+        public const byte WeaponFxPurpleJacket = 4;
+    }
+
+    /// <summary>
+    /// SPMod 专属的战斗受击事件类型（通过 <see cref="StarToolBox.CombatEvents"/> 广播）。
+    /// 工具库负责基础类型 0-6，内容模组的自定义类型从 <see cref="CombatHitType.CustomStart"/> 开始。
+    /// </summary>
+    public static class SpModHitTypes
+    {
+        /// <summary>特殊闪避：damage.flag == "UseSpecialEvade" 的闪避。</summary>
+        public const int SpecialEvade = CombatHitType.CustomStart;
     }
 }

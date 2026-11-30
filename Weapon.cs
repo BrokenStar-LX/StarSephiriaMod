@@ -66,6 +66,7 @@ namespace SPMod
         public static Dictionary<UnitAvatar, int> MarkStabilizationEffect = [];
         public static Dictionary<UnitAvatar, float> OverhangingStormCloudEffect = [];
         public static Dictionary<UnitAvatar, bool> AutoSweepSwing = [];
+        public static Dictionary<UnitAvatar, Timer> FamedSwordMuramasaTime = [];
         /// <summary>识破的刺剑：强化冲刺在 dashAttacks 里的下标。</summary>
         public const int KeenEyedRapierDashIndex = 2;
         public static HashSet<UnitAvatar> KeenEyedRapierEffect = [];
@@ -187,6 +188,19 @@ namespace SPMod
                 if (__instance.currentWeapon.entityId != KeenEyedRapier) return;
                 if (!WeaponSimple_SwordAndShield_Patches.IsReleasingEnhancedDash(__instance.unitAvatar)) return;
                 idx = WeaponPatch.KeenEyedRapierDashIndex;
+            }
+
+            [HarmonyPatch("CancelAction")]
+            [HarmonyPostfix]
+            static void CancelAction_KeenEyedRapier_Postfix(WeaponControllerSimple __instance)
+            {
+                if (!NetworkServer.active || __instance == null || __instance.unitAvatar == null || __instance.currentWeapon == null) return;
+                if (__instance.currentWeapon.entityId != KeenEyedRapier) return;
+
+                // 强化冲刺在动画事件前被受击/眩晕打断时 OnDashAttackCreated 不会执行，
+                // 清掉残留标记并恢复 Rapier 形态，否则会一直卡在剑盾动作
+                if (!KeenEyedRapierEnhancedDash.Remove(__instance.unitAvatar)) return;
+                __instance.SetAnimationBool(AnimHashContainer.Instance.GetHash("Rapier"), true);
             }
 
             [HarmonyPatch("UserCode_RpcEndAttackAnimation")]
@@ -881,11 +895,11 @@ namespace SPMod
                     }//天丛云剑
                     if (__instance.entityId == FamedSwordMuramasa && Player.IsModWeapon(FamedSwordMuramasa))
                     {
-                        float Orig = 0.75f;
-                        float AttackSpeed = Player.GetCustomStatUnsafe(TextFile.AttackSpeed);
-                        float Mult = (100 + AttackSpeed) / (100 + AttackSpeed * 1.8f);
-                        float FinalSheathTime = Orig / Mult;
-                        __instance.sheathAttackTime = FinalSheathTime / 1.7f;
+                        float AttackSpeed = Player.GetStatMultiplier(TextFile.AttackSpeed);
+                        float AddSpeed = 1.6f;
+                        if (FamedSwordMuramasaTime.ContainsKey(Player))
+                            AddSpeed += 0.5f;
+                        __instance.sheathAttackTime = 0.75f / AddSpeed / AttackSpeed;
                     }//村正
                     if (__instance.entityId == LightningFlash && Player.IsModWeapon(LightningFlash))
                     {
@@ -1652,12 +1666,11 @@ namespace SPMod
                 if (Controller == null || Controller.currentWeapon == null) return;
                 if (Controller.currentWeapon.entityId != KeenEyedRapier) return;
 
-                if (KeenEyedRapierEnhancedDash.Add(Player))
-                {
-                    int RapierHash = AnimHashContainer.Instance.GetHash("Rapier");
-                    Controller.SetAnimationBool(RapierHash, false);
-                    Controller.SetAnimationTrigger(AnimHashContainer.Instance.DashAttackHash);
-                }
+                // 不依赖 Add 的返回值：万一残留标记还在，也要重新触发冲刺，否则会白白吞掉节奏连击
+                KeenEyedRapierEnhancedDash.Add(Player);
+                int RapierHash = AnimHashContainer.Instance.GetHash("Rapier");
+                Controller.SetAnimationBool(RapierHash, false);
+                Controller.SetAnimationTrigger(AnimHashContainer.Instance.DashAttackHash);
             }
         }
 
@@ -3355,6 +3368,24 @@ namespace SPMod
             }
         }
 
+        [HarmonyPatch(typeof(WeaponAddonKatana_DefaultSheath))]
+        public static class WeaponAddonKatana_DefaultSheath_Patches
+        {
+            [HarmonyPatch("OnEnableAddon")]
+            [HarmonyPostfix]
+            static void OnEnableAddon_Postfix(WeaponAddonKatana_DefaultSheath __instance)
+            {
+                if (ModConfig.Instance.EnableWeaponModifier)
+                {
+                    if (__instance.parent is WeaponSimple_Katana weaponSimple_Katana)
+                    {
+                        weaponSimple_Katana.attackMoveSet = 0;
+                        weaponSimple_Katana.NetworkisBladeSheathed = false;
+                    }
+                }
+            }
+        }
+
         [HarmonyPatch(typeof(WeaponAddonGreatsword_DualSlash))]
         public static class WeaponAddonGreatsword_DualSlash_Patches
         {
@@ -3913,17 +3944,20 @@ namespace SPMod
                     LogInfoWeapon($"[NewWeaponFireData_Bullet]被调用 ID:{TName} 攻击倍率:{__instance.damageMultiplier} 攻击伤害:{damage}");
                 if (ModConfig.Instance.EnableWeaponModifier)
                 {
-                    if (TName == "FireBullet_JellyFish_Frostbite" || TName == "FireBullet_JellyFish_Fire" || TName == "FireBullet_JellyFish_Electric")
+                    if (owner.Leader.IsModWeapon(KalimsForm))
                     {
-                        if (owner.Leader.IsModWeapon(KalimsForm))
+                        if (TName.StartsWith("FireBullet_JellyFish"))
                         {
                             Action<int, ProjectileBase> originalCallback = onCreateAttack;
                             onCreateAttack = (index, projectile) =>
                             {
                                 if (projectile is Bullet bullet)
                                 {
-                                    bullet.pierceCreatureCount = 99;
+                                    bullet.pierceCreatureCount = 0;
                                     bullet.TurnOnHoming(true, null, 0.05f);
+                                    bullet.collosionType = Bullet.ECollisionTiming.Stay;
+                                    bullet.homingPower = 0.8f;
+                                    bullet.MoveModule.destroyTimer.time = 3.5f;
                                 }
                                 originalCallback?.Invoke(index, projectile);
                             };
@@ -4011,6 +4045,7 @@ namespace SPMod
                                         Vector2 Vec = (motionTo - motionFrom).normalized;
                                         Vector2 Dir = RotateVector(Vec, 10f * i);
                                         Bullet a = Bullet.Pool.Spawn(Pro, OrigPos, true, EDamageFromType.DirectAttack, "[Star's Sephiria Mod]IceCrystal", Damage, 0, 0f, owner, owner.GetHostileFactionLayers(EDamageFromType.DirectAttack), 0.3f, OrigPos, OrigPos + (Vector3)Dir * 5f, null, null, 0f, EDamageElementalType.Ice);
+                                        a.MoveModule.destroyTimer.time = 2f;
                                     }
                                 }
                             }
@@ -4715,7 +4750,9 @@ namespace SPMod
                                 }
                                 Bullet a = Bullet.Pool.Spawn(Pro, owner.transform.position, true, EDamageFromType.DirectAttack, "[Star's Sephiria Mod]FlyingShield", Damage, 0, 0f, owner, owner.GetHostileFactionLayers(EDamageFromType.DirectAttack), 0.3f, motionFrom, motionTo, null, null, 0f, EDamageElementalType.Physical);
                                 a.pierceCreatureCount = BaseCount;
-                                a.TurnOnHoming(true, null, 1f);
+                                a.TurnOnHoming(true, null, 0.5f);
+                                a.homingPower = 0.85f;
+                                a.MoveModule.destroyTimer.time = 3f + BaseCount * 1f;
                             }
                         }//归来守护
                         if ((Type == CreakingSpine || Type == BoneGearblade))
@@ -4980,21 +5017,12 @@ namespace SPMod
                 if (owner.IsModWeapon(Lazarion))
                 {
                     int AddCount = 0;
-                    if (owner.GetCustomStatUnsafe(TextFile.PhysicalDamage) > 60)
+                    foreach (string Base in EffectConstant.BaseStatsName)
                     {
-                        AddCount += 1;
-                    }
-                    if (owner.GetCustomStatUnsafe(TextFile.FireDamage) > 60)
-                    {
-                        AddCount += 1;
-                    }
-                    if (owner.GetCustomStatUnsafe(TextFile.IceDamage) > 60)
-                    {
-                        AddCount += 1;
-                    }
-                    if (owner.GetCustomStatUnsafe(TextFile.LightningDamage) > 60)
-                    {
-                        AddCount += 1;
+                        if (owner.GetCustomStatUnsafe(Base) > 60)
+                        {
+                            AddCount += 1;
+                        }
                     }
                     __instance.summonLimit = 3 + Mathf.Min(3, AddCount);
                 }

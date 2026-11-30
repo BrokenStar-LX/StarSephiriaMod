@@ -291,6 +291,7 @@ namespace SPMod.ModContent
             new ModEffectHUD("EnergyStorage", true, true),
             new ModEffectHUD("Natural", false, true),
             new ModEffectHUD("Shield", true, true),
+            new ModEffectHUD("FamedSwordMuramasa", false, true),
         ];
         //模组减益列表
         public static List<ModCharacterDebuff> ModDeBuffData =
@@ -346,25 +347,26 @@ namespace SPMod.ModContent
         };
         public static Dictionary<int, EItemRarity> ModfyisItemRarity = new()
         {
-            { 1031, EItemRarity.Uncommon },  // 恩多迪特的书箭
-            { 1033, EItemRarity.Uncommon },  // 剑耳环
-            { 1063, EItemRarity.Common },    // 小魔法海螺
-            { 1085, EItemRarity.Common },    // 蓝环
-            { 1132, EItemRarity.Common },    // 墨水瓶
-            { 1137, EItemRarity.Uncommon },  // 沃尔斯帕
-            { 1139, EItemRarity.Uncommon },  // 冰雪藤
-            { 1146, EItemRarity.Rare },      // 如意宝珠
-            { 1147, EItemRarity.Rare },      // 彩虹羽毛
-            { 1153, EItemRarity.Uncommon },  // 火焰草根
-            { 1155, EItemRarity.Rare },      // 四叶草
-            { 1157, EItemRarity.Uncommon },  // 兔子头盔
-            { 1162, EItemRarity.Common },    // 诱惑的鱼饵
-            { 1190, EItemRarity.Uncommon },  // 锅盖
-            { 1194, EItemRarity.Common },    // 银手镯
-            { 1195, EItemRarity.Legend },    // 万花筒
-            { 1240, EItemRarity.Rare },      // 索利斯·德克里
-            { 1300, EItemRarity.Uncommon },  // 生气的土豆
-            { 1305, EItemRarity.Rare },      // 红蘑菇
+            { 1031, EItemRarity.Uncommon },     // 恩多迪特的书箭
+            { 1033, EItemRarity.Uncommon },     // 剑耳环
+            { 1063, EItemRarity.Common },       // 小魔法海螺
+            { 1085, EItemRarity.Common },       // 蓝环
+            { 1091, EItemRarity.Rare },         // 黑鳞片
+            { 1132, EItemRarity.Common },       // 墨水瓶
+            { 1137, EItemRarity.Uncommon },     // 沃尔斯帕
+            { 1139, EItemRarity.Uncommon },     // 冰雪藤
+            { 1146, EItemRarity.Rare },         // 如意宝珠
+            { 1147, EItemRarity.Rare },         // 彩虹羽毛
+            { 1153, EItemRarity.Uncommon },     // 火焰草根
+            { 1155, EItemRarity.Rare },         // 四叶草
+            { 1157, EItemRarity.Uncommon },     // 兔子头盔
+            { 1162, EItemRarity.Common },       // 诱惑的鱼饵
+            { 1190, EItemRarity.Uncommon },     // 锅盖
+            { 1194, EItemRarity.Common },       // 银手镯
+            { 1195, EItemRarity.Legend },       // 万花筒
+            { 1240, EItemRarity.Rare },         // 索利斯·德克里
+            { 1300, EItemRarity.Uncommon },     // 生气的土豆
+            { 1305, EItemRarity.Rare },         // 红蘑菇
         };
         public static Dictionary<int, List<StatusGroup>> ModfyisItemStatusInstance = new()
         {
@@ -496,7 +498,7 @@ namespace SPMod.ModContent
             }, // 索利斯·弗拉克斯
             { 1194, new List<StatusGroup> { Tools.SetStatusGroup("ATTACK_SPEED", 3, 6, 9) } }, // 银手镯
             { 1195, new List<StatusGroup> { Tools.SetStatusGroup("FREE_ITEM_REROLL", 1) } }, // 万花筒
-            { 1173, new List<StatusGroup> { Tools.SetStatusGroup("CRITICAL", 1000) } }, // 贝鲁特之镰
+            { 1173, new List<StatusGroup> { Tools.SetStatusGroup("CRITICAL", 1500) } }, // 贝鲁特之镰
             { 1210, new List<StatusGroup> { Tools.SetStatusGroup("CHARGING_CHARM_AMPLIFY", 0, 0, 0, 0, 0, 1) }}, // 冰星
             { 1212, new List<StatusGroup>
                     {
@@ -2011,11 +2013,9 @@ namespace SPMod.ModContent
         })
         .SetBullet(Action =>
         {
-            if (Action.bulletChildParticle != null && Action.bulletChildParticle.TryGetComponent(out ParticleSystem Particle))
-            {
-                ParticleSystem.MainModule Main = Particle.main;
-                Main.startColor = WindColor;
-            }
+            if (Action.bulletChildParticle == null) return;
+            Action.bulletChildParticle.gameObject.SetActive(false);
+            Action.bulletChildParticle = null;
         })
         .SetSpeedScale(1.5f)
         .SetSpriteFrames("Bullet",
@@ -2197,7 +2197,7 @@ namespace SPMod.ModContent
                 }
             });
 
-        public static ModFireData SpiritDraw_Basic = ModFireData.Basic(WeaponIDs.ColossalCrossbow, 0).SetDamage(1.6f).SetElement(Wind).SetRelatedStat(ModText.WindDamage)
+        public static ModFireData SpiritDraw_Basic = ModFireData.Basic(WeaponIDs.ColossalCrossbow, 0).SetDamage(2.4f).SetElement(Wind).SetRelatedStat(ModText.WindDamage)
             .CustomSet(Data =>
             {
                 if (Data is NewWeaponFireData_Bullet BulletData)
@@ -2208,22 +2208,22 @@ namespace SPMod.ModContent
 
         public static List<ModFireData> WindKatana_Basic =
         [
-            ModFireData.Basic(WeaponIDs.Helbanus, 0).SetDamage(0.88f).SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Katana_Wind"),
-            ModFireData.Basic(WeaponIDs.Helbanus, 1).SetDamage(0.88f).SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Katana_Wind"),
-            ModFireData.Basic(WeaponIDs.Helbanus, 2).SetDamage(1.32f).SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Katana_Wind"),
+            ModFireData.Basic(WeaponIDs.Helbanus, 0).SetDamage(0.88f).SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Katana_Wind"),
+            ModFireData.Basic(WeaponIDs.Helbanus, 1).SetDamage(0.88f).SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Katana_Wind"),
+            ModFireData.Basic(WeaponIDs.Helbanus, 2).SetDamage(1.32f).SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Katana_Wind"),
         ];
         public static List<ModFireData> WindKatana_Special =
         [
-            ModFireData.Special(WeaponIDs.Helbanus, 0).SetDamage(1.88f).SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Katana_Wind"),
-            ModFireData.Special(WeaponIDs.Helbanus, 1).SetDamage(1.88f).SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Katana_Wind"),
+            ModFireData.Special(WeaponIDs.Helbanus, 0).SetDamage(1.88f).SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Katana_Wind"),
+            ModFireData.Special(WeaponIDs.Helbanus, 1).SetDamage(1.88f).SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Katana_Wind"),
         ];
         public static ModFireData WindKatana_Dash = ModFireData.Dash(WeaponIDs.Helbanus, 0).SetDamage(1.88f)
-            .SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Katana_Wind");
+            .SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Katana_Wind");
         public static ModFireData WindKatana_Moment = ModFireData.GreatDraw(WeaponIDs.RendbladeHeavenrend)
             .SetSwingRangeScaling(false).SetSwingScale(0.5f).SetSwingSpriteFolder("Weapon.Katana_Moment");
         public static ModFireData WindKatana_Moment2 = ModFireData.Basic(WeaponIDs.Helbanus, 0).SetDamage(1.32f)
-            .SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Katana_Wind");
-        public static ModFireData WindKatana_Kusanagi = ModFireData.Special(WeaponIDs.Helbanus, 1).SetDamage(0.4f).SetElement(Wind).SetRelatedStat("WINDDAMAGE")
+            .SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Katana_Wind");
+        public static ModFireData WindKatana_Kusanagi = ModFireData.Special(WeaponIDs.Helbanus, 1).SetDamage(0.4f).SetElement(Wind).SetRelatedStat(ModText.WindDamage)
             .SetSwingID("[Star's Sephiria Mod]Kusanagi")
             .SetMeleeSwingSpriteFolder("Weapon.Katana_Kusanagi", "", true, new Vector2(0.8f, 0.8f), new Vector2(1.2f, 0.72f))
             .CustomSet(Action =>
@@ -2232,7 +2232,7 @@ namespace SPMod.ModContent
                 Action.attackDashSpeed = WindKatana_Basic[2].Data.attackDashSpeed;
                 Action.attackDashTime = WindKatana_Basic[2].Data.attackDashTime;
             });
-        public static ModFireData WindKatana_Kusanagi_2 = ModFireData.Special(WeaponIDs.Helbanus, 0).SetDamage(0.4f).SetElement(Wind).SetRelatedStat("WINDDAMAGE")
+        public static ModFireData WindKatana_Kusanagi_2 = ModFireData.Special(WeaponIDs.Helbanus, 0).SetDamage(0.4f).SetElement(Wind).SetRelatedStat(ModText.WindDamage)
             .SetSwingID("[Star's Sephiria Mod]Kusanagi")
             .SetMeleeSwingSpriteFolder("Weapon.Katana_Kusanagi", "", true, new Vector2(0.8f, 0.8f), new Vector2(1.2f, 0.72f)).SetFinalCombo()
             .CustomSet(Action =>
@@ -2244,21 +2244,21 @@ namespace SPMod.ModContent
 
         public static List<ModFireData> WindStaff_Basic =
         [
-            ModFireData.Basic(WeaponIDs.StaffOfEmbers, 0).SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Staff_Wind"),
-            ModFireData.Basic(WeaponIDs.StaffOfEmbers, 1).SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Staff_Wind"),
-            ModFireData.Basic(WeaponIDs.StaffOfEmbers, 2).SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Staff_Wind"),
-            ModFireData.Basic(WeaponIDs.StaffOfEmbers, 3).SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Staff_Wind"),
-            ModFireData.Basic(WeaponIDs.StaffOfEmbers, 4).SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Staff_Wind"),
-            ModFireData.Basic(WeaponIDs.StaffOfEmbers, 5).SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Staff_Wind"),
+            ModFireData.Basic(WeaponIDs.StaffOfEmbers, 0).SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Staff_Wind"),
+            ModFireData.Basic(WeaponIDs.StaffOfEmbers, 1).SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Staff_Wind"),
+            ModFireData.Basic(WeaponIDs.StaffOfEmbers, 2).SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Staff_Wind"),
+            ModFireData.Basic(WeaponIDs.StaffOfEmbers, 3).SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Staff_Wind"),
+            ModFireData.Basic(WeaponIDs.StaffOfEmbers, 4).SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Staff_Wind"),
+            ModFireData.Basic(WeaponIDs.StaffOfEmbers, 5).SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Staff_Wind"),
         ];
         public static ModFireData WindStaff_Special = ModFireData.Special(WeaponIDs.StaffOfEmbers, 0)
-            .SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Staff_Wind");
+            .SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Staff_Wind");
         public static ModFireData WindStaff_Special_Base = ModFireData.SecondSpecial(WeaponIDs.StaffOfEmbers)
-            .SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Staff_Wind");
+            .SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Staff_Wind");
         public static ModFireData WindStaff_Special_Enhanced = ModFireData.SecondSpecial(WeaponIDs.StaffOfEmbers, true)
-            .SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Staff_Wind");
+            .SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Staff_Wind");
         public static ModFireData WindStaff_Dash = ModFireData.Dash(WeaponIDs.StaffOfEmbers, 0)
-            .SetElement(Wind).SetRelatedStat("WINDDAMAGE").SetSwingSpriteFolder("Weapon.Staff_Wind");
+            .SetElement(Wind).SetRelatedStat(ModText.WindDamage).SetSwingSpriteFolder("Weapon.Staff_Wind");
         private static void UseNativeStaffSprite(WeaponSimple Weapon)
         {
             if (Weapon.mainWeaponBody == null)

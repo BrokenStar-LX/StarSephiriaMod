@@ -215,7 +215,7 @@ namespace SPMod
                         {
                             StarSephiriaMod.CostumeSkinType.TryGetValue(Player.Name, out string skin);
                             string Name = "";
-                            if (!string.IsNullOrEmpty(skin) && StarSephiriaMod.CostumeSkinIdToName.TryGetValue(skin, out string FoundName))
+                            if (!string.IsNullOrEmpty(skin) && CostumeSkins.TryGetName(skin, out string FoundName))
                                 Name = FoundName;
                             if (ModText.CostumeTextMap.TryGetValue(Name, out string Effect))
                             {
@@ -314,7 +314,7 @@ namespace SPMod
                     if (CostumeSkin != null)
                     {
                         string SkinKey = CostumeSkin.skinID.ToSafeString();
-                        if (!string.IsNullOrEmpty(SkinKey) && StarSephiriaMod.CostumeSkinIdToName.TryGetValue(SkinKey, out string FoundName))
+                        if (!string.IsNullOrEmpty(SkinKey) && CostumeSkins.TryGetName(SkinKey, out string FoundName))
                             Name = FoundName;
                     }
                     if (ModText.CostumeTextMap.TryGetValue(Name, out string Effect))
