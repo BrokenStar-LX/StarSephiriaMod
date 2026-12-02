@@ -702,6 +702,7 @@ namespace SPMod.MonsterAI
                             if (chakramColliders[m].TryGetComponent(out Hitbox hitbox2))
                             {
                                 CombatBehaviour combatBehaviour2 = hitbox2.GetCombatBehaviour(0);
+                                if (!combatBehaviour2) continue;
                                 bool flag2 = false;
                                 using (List<Unit_LibraryGuard.Attacked>.Enumerator enumerator = __instance.attackedList.GetEnumerator())
                                 {
