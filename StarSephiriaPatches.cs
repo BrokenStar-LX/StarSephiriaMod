@@ -11,7 +11,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Text;
 using TMPro;
@@ -22,7 +21,6 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using static AvatarStatsHooker;
 using static ComboEffect_Debuff;
-using static HarmonyLib.Code;
 using static Miracle;
 using static SPMod.ModContent.LoadModContent;
 using static SPMod.MonsterAI.ArmadilloGolem;
@@ -69,8 +67,6 @@ namespace SPMod
         public static HashSet<UnitAvatar> GrippingFearBuff = [];
         public static List<string> DefenseToAllDamage = [];
         public static int UpCharmStack = 0;
-        public static Dictionary<UnitAvatar, float> RecordQQBossDamage = [];
-        public static Dictionary<UnitAvatar, float> UseQQBossDamage = [];
         public static Dictionary<UnitAvatar, PollutedBloodData> PollutedBloodRecovery = [];
         public static Dictionary<UnitAvatar, CountingTimer> EvilGuardianEffect = [];
         public static Dictionary<UnitAvatar, Counter> GuardDeBuff = [];
@@ -84,6 +80,21 @@ namespace SPMod
 
         public static bool UseDPS = false;
         public static Dictionary<PlayerAvatar, DPSRecord> DPSData = [];
+
+        /// <summary>重新武装无伤记录：先解除旧记录的事件订阅，再替换，避免重复键异常。</summary>
+        public static void ArmNoHit(PlayerAvatar Player)
+        {
+            if (Player == null) return;
+            if (NoHitCount.TryGetValue(Player, out NoHitRecord? Old)) Old.Unsubscribe();
+            NoHitCount[Player] = new NoHitRecord();
+        }
+
+        /// <summary>清空全部无伤记录并解除事件订阅。</summary>
+        public static void ClearNoHit()
+        {
+            foreach (NoHitRecord Record in NoHitCount.Values) Record.Unsubscribe();
+            NoHitCount.Clear();
+        }
 
         [HarmonyPatch(typeof(UnitAvatar))]
         public static class UnitAvatar_Patches
@@ -290,8 +301,6 @@ namespace SPMod
                 if (Attacker != null)
                 {
                     bool falg = Type == CombatHitType.Guard || Type == CombatHitType.Evade;
-                    if (ModConfig.HardMode >= 4 && Type == SpModHitTypes.SpecialEvade && UnityEngine.Random.Range(0, 100) < 33)
-                        falg = true;
                     if (falg && Attacker.monsterType == EMonsterType.Boss && Damage.damage > 0)
                         AddBossRosion(Player);
                 }
@@ -314,6 +323,10 @@ namespace SPMod
             {
                 if (Type != CombatHitType.Evade && Type != CombatHitType.DashEvade && Type != SpModHitTypes.SpecialEvade)
                     return;
+                if (Victim is PlayerAvatar Player)
+                {
+                    if (Hard >= 4) Damage.damage *= 1.2f;
+                }
                 if (Victim is UnitAvatar EvadePlayer && Attacker is UnitAvatar NPC)
                 {
                     float Value = EvadePlayer.GetStatMultiplier(ModText.StrikeBack);
@@ -357,7 +370,6 @@ namespace SPMod
                 if (Damage.origin is PlayerAvatar Player)
                 {
                     if (Hard >= 4 && Target.monsterType != EMonsterType.Dummy) Damage.damage *= 0.8f;
-
                     if (Player.IsModWeapon(WeaponIDs.SolisImber))
                     {
                         if (Damage.id == "Ability_FlameSword")
@@ -407,7 +419,6 @@ namespace SPMod
                     if (Orig.Leader is PlayerAvatar Leader)
                     {
                         if (Hard >= 4 && Target.monsterType != EMonsterType.Dummy) Damage.damage *= 0.8f;
-
                         if (Leader.IsModWeapon(WeaponIDs.DarkVeil))
                         {
                             if (WeaponPatch.DarkVeilBuff.TryGetValue(Leader, out var Buff) && !Buff.IsEndBuff)
@@ -456,7 +467,6 @@ namespace SPMod
                     }//鼹鼠2 同伴攻击伤害乘算增加（仅当同伴数小于等于1时）
                 }
             }
-
 
             [HarmonyPatch("OnStopServer")]
             [HarmonyPostfix]
@@ -559,10 +569,6 @@ namespace SPMod
                                 }
                             }
                         }
-                        if (TName == "QQQBoss" && ModConfig.Instance.EnableDamageStatistics)
-                        {
-                            DungeonManager.Instance.StartCoroutine(UseQQQBossDps());
-                        }
                         if (Hard >= 1)
                         {
                             int Cout = 0;
@@ -588,10 +594,10 @@ namespace SPMod
                 {
                     if (ModConfig.ExtremeSimulation)
                     {
-                        float Add = __instance.GetCustomStatUnsafe(TextFile.DamageReduction) * 0.03f;
+                        float Add = __instance.GetCustomStatUnsafe(TextFile.DamageReduction) * 0.02f;
                         if (Add > 0f)
                         {
-                            __instance.AddMaxHp(__instance.MaxHp * Add);
+                            __instance.AddMaxHp(__instance.MaxHp * Mathf.Pow(Add, 2));
                             if (__instance.isServer) __instance.HealPercent(100f);
                         }
                     }
@@ -698,17 +704,6 @@ namespace SPMod
                 return false;
             }
 
-            [HarmonyPatch("AddShield")]
-            [HarmonyPrefix]
-            public static void AddShield_Prefix(UnitAvatar __instance, ref float shield, string key)
-            {
-                if (ModConfig.HardMode >= 3)
-                {
-                    shield *= 1f - __instance.GetRosionStack() * 0.01f;
-                    if (shield <= 0) shield = 0f;
-                }
-            }
-
             [HarmonyPatch("ApplyDebuff")]
             [HarmonyPrefix]
             public static bool ApplyDebuff_Prefix(UnitAvatar __instance)
@@ -792,7 +787,48 @@ namespace SPMod
                 Br2RecoveryLife.SafeRemove(__instance);
             }
 
-            /// <summary>工具库 BOSS 击败事件：苦难血量成长和 QQQBoss 无限/BossRush 处理。</summary>
+            private static bool DpsRearmPending = false;
+
+            /// <summary>工具库 BOSS 战开始事件：为无伤挑战武装记录，并开启 DPS 统计。</summary>
+            public static void OnBossBattleStart(BossSpawner Spawner, UnitAvatar? Boss, string BossName)
+            {
+                if (PlayerSpawner.MultiplayerList.Count <= 1)
+                {
+                    PlayerAvatar? Player = PlayerSpawner.MultiplayerList.Count > 0 ? PlayerSpawner.MultiplayerList[0].PlayerAvatar : null;
+                    if (Player != null) ArmNoHit(Player);
+                }
+
+                if (!ModConfig.Instance.EnableDamageStatistics) return;
+                if (UseDPS)
+                {
+                    if (!DpsRearmPending && DungeonManager.Instance != null)
+                    {
+                        DpsRearmPending = true;
+                        DungeonManager.Instance.StartCoroutine(RearmDps());
+                    }
+                }
+                else
+                {
+                    UseDPS = true;
+                }
+            }
+
+            private static IEnumerator RearmDps()
+            {
+                while (UseDPS)
+                {
+                    if (!ModConfig.Instance.EnableDamageStatistics)
+                    {
+                        DPSData.Clear();
+                        UseDPS = false;
+                        break;
+                    }
+                    yield return null;
+                }
+                if (ModConfig.Instance.EnableDamageStatistics) UseDPS = true;
+                DpsRearmPending = false;
+            }
+
             public static void OnBossDefeated(BossSpawner Spawner, UnitAvatar Boss, string TargetName)
             {
                 if (ModConfig.BossRushMode)
@@ -846,6 +882,9 @@ namespace SPMod
                         }
                         if (ReincarnationAdvanced)
                         {
+                            if (UIManager.Instance != null)
+                                UIManager.Instance.SetAllowGiveUp(true);
+
                             DungeonManager CurrenDungeon = DungeonManager.Instance;
                             if (CurrenDungeon != null)
                             {
@@ -855,22 +894,6 @@ namespace SPMod
                         }
                     }
                 }
-            }
-
-            static IEnumerator UseQQQBossDps()
-            {
-                while (UseDPS)
-                {
-                    yield return null;
-                }
-                UseQQBossDamage = new Dictionary<UnitAvatar, float>(RecordQQBossDamage);
-                UseDPS = true;
-                if (PlayerSpawner.MultiplayerList.Count <= 1)
-                {
-                    PlayerAvatar Player = PlayerSpawner.MultiplayerList[0].PlayerAvatar;
-                    NoHitCount.Add(Player, new NoHitRecord(Player.GetCustomStatUnsafe(ModText.CurrentRosion)));
-                }
-                yield break;
             }
 
             /// <summary>工具库金钱花费事件：处理 SPMod 的“消耗叶子返还”。</summary>
@@ -1467,9 +1490,9 @@ namespace SPMod
             {
                 if (victim.monsterType != EMonsterType.Dummy && !string.IsNullOrWhiteSpace(damage.id))
                 {
-                    if (DPSData.ContainsKey(__instance))
+                    if (DPSData.TryGetValue(__instance, out DPSRecord? Record))
                     {
-                        AddDPS(__instance, DPSData[__instance]);
+                        AddDPS(Record, victim, damage);
                     }
                 }
             }
@@ -1480,32 +1503,22 @@ namespace SPMod
             {
                 if (victim.monsterType != EMonsterType.Dummy && (bool)follower)
                 {
-                    if (DPSData.ContainsKey(__instance))
+                    if (DPSData.TryGetValue(__instance, out DPSRecord? Record))
                     {
-                        AddDPS(__instance, DPSData[__instance]);
+                        AddDPS(Record, victim, damage);
                     }
                 }
             }
 
-            private static void AddDPS(PlayerAvatar __instance, DPSRecord Record)
+            private static void AddDPS(DPSRecord Record, UnitAvatar victim, DamageInstance damage)
             {
                 if (!Record.InBattle) return;
+                if (victim == null || victim.monsterType != EMonsterType.Boss) return;
+                if (damage.damageResult <= 0) return;
 
-                float totalDamage = 0f;
-                foreach (var kvp in __instance.dealsStatistics_LastLocation)
-                {
-                    totalDamage += kvp.Value;
-                }
-                if (totalDamage > 0f)
-                {
-                    float Down = 0;
-                    if (UseQQBossDamage.TryGetValue(__instance, out float Value))
-                        Down = Value;
-
-                    DPSData[__instance].TotalDamage = totalDamage - Down;
-                    DPSData[__instance].TrueDuration = DPSData[__instance].Duration;
-                    DPSData[__instance].EndBattle = false;
-                }
+                Record.TotalDamage += damage.damageResult;
+                Record.TrueDuration = Record.Duration;
+                Record.EndBattle = false;
             }
 
             private static void UpdateDPS(PlayerAvatar __instance)
@@ -1532,7 +1545,7 @@ namespace SPMod
                             Record.EndBattle = false;
                         }
                     }
-                    if (DPSData.Count > 0 && __instance.Name == DPSData.First().Key.Name && Record.EndBattle)
+                    if (__instance.isServer && PlayerSpawner.MultiplayerList.Count > 0 && __instance == PlayerSpawner.MultiplayerList[0].PlayerAvatar && Record.EndBattle)
                     {
                         if (DPSData.Count > 1)
                         {
@@ -1559,7 +1572,6 @@ namespace SPMod
                                 {
                                     DPSRecord R = MultiRecord.Value;
                                     TotalDamage += R.TotalDamage;
-                                    RecordQQBossDamage[__instance] = R.TotalDamage;
                                     float DPS = Duration > 1f ? R.TotalDamage / Duration : R.TotalDamage;
                                     string MultText = string.Format(Tools.GetLocalization("Instruction_DPSRecord_MultiPlayer"), MultiRecord.Key.Name, R.TotalDamage.ToString("#0"), DPS.ToString("#0"));
                                     DungeonManager.Instance.Chat(MultiRecord.Key, "[Star's Sephiria Mod]", MultText);
@@ -1567,7 +1579,6 @@ namespace SPMod
                                 string Text = string.Format(Tools.GetLocalization("Instruction_DPSRecord_Multi"), Minutes, Seconds, TotalDamage.ToString("#0")) + "\n";
                                 DungeonManager.Instance.Chat(__instance, "[Star's Sephiria Mod]", Text);
                                 DPSData.Clear();
-                                UseQQBossDamage.Clear();
                                 UseDPS = false;
                             }
                         }
@@ -1576,11 +1587,9 @@ namespace SPMod
 
                             int Minutes = (int)(Record.TrueDuration / 60);
                             int Seconds = (int)(Record.TrueDuration % 60);
-                            RecordQQBossDamage[__instance] = Record.TotalDamage;
                             DungeonManager.Instance.Chat(__instance, "[Star's Sephiria Mod]", string.Format(Tools.GetLocalization("Instruction_DPSRecord_Single"),
                                 __instance.Name, Minutes, Seconds, Record.TotalDamage.ToString("#0"), Record.DPS.ToString("#0")));
                             DPSData.Clear();
-                            UseQQBossDamage.Clear();
                             UseDPS = false;
                         }
                     }
@@ -1596,28 +1605,25 @@ namespace SPMod
                 {
                     if (!Target.InBattle)
                     {
-                        float totalDamage = 0f;
-                        foreach (var kvp in __instance.dealsStatistics_LastLocation) totalDamage += kvp.Value;
-                        if (totalDamage > 0f)
-                        {
-                            Target.InBattle = true;
-                            Target.CurrenHit = __instance.GetCustomStatUnsafe(ModText.CurrentRosion);
-                            StarSephiriaMod.LogInfo("[UpdateNoHit]进入战斗");
-                        }
+                        Target.InBattle = true;
+                        Target.Hits = 0;
+                        Target.Subscribe(__instance);
+                        StarSephiriaMod.LogInfo("[UpdateNoHit]进入战斗");
                     }
                 }
                 else if (Target.InBattle)
                 {
-                    int CurrenHitCount = __instance.GetCustomStatUnsafe(ModText.CurrentRosion) - Target.CurrenHit;
-                    string Text = $"Hit Count：{CurrenHitCount}!";
-                    if (CurrenHitCount == 0 &&
-                        ModConfig.Instance.ModifyCharm &&
-                        ModConfig.Instance.EnableWeaponModifier &&
-                        ModConfig.Instance.EnableCostumeModifier)
+                    Target.InBattle = false;
+                    Target.Unsubscribe();
+
+                    string Text = $"Hit Count：{Target.Hits}!";
+                    if (Target.Hits == 0 && ModConfig.Instance.ModifyCharm && ModConfig.Instance.EnableWeaponModifier && ModConfig.Instance.EnableCostumeModifier)
                     {
                         __instance.AddDice(1);
                         __instance.AddMoney(300);
-                        Text = $"No Hit!\n+1{KeywordDatabase.GetEntity("Dice").GetIcon()}!\n+300{KeywordDatabase.GetEntity("Leaf").GetIcon()}!";
+                        Text = $"No Hit!\n" +
+                            $"+1{KeywordDatabase.GetEntity("Dice").GetIcon()}!\n" +
+                            $"+300{KeywordDatabase.GetEntity("Leaf").GetIcon()}!";
                     }
                     if (UIManager.Instance)
                     {
@@ -1927,15 +1933,14 @@ namespace SPMod
                             float Value = 5 + Player.MaxMp * 0.05f;
                             if (ShieldDatas.shield < Value)
                             {
-                                int Orig = Player.GetRosionStack();
-                                Mana += ShieldDatas.shield / (1f - Orig * 0.01f);
+                                Mana += ShieldDatas.shield;
                                 Mana = Math.Min(Mana, Value);
                             }
                             else Add = false;
                             break;
                         }
                     }
-                    if (Add && Mana > 0) Player.AddShield(Mana, "Seren2Shield");
+                    if (Add && Mana > 0) Player.AddShield(Mana, "Seren2Shield", false);
                 }
             }
         }
@@ -2023,15 +2028,47 @@ namespace SPMod
 
         public static Sephirite.Type CurrentSephiriteType { get; set; } = Sephirite.Type.NORMAL;
 
+        /// <summary>极限模拟战选道具界面每列（每个品质/石板）固定提供的数量。</summary>
+        public const int ExtremeRewardColumnCount = 6;
+
+        private static readonly EItemRarity[] ExtremeRarities =
+            [EItemRarity.Common, EItemRarity.Uncommon, EItemRarity.Rare, EItemRarity.Legend];
+
+        /// <summary>极限模式的奖励列计划：固定神器 / 固定石板 / 根之退品质限制。</summary>
+        public readonly struct ExtremeRewardPlan
+        {
+            public readonly bool FixedTablet;
+            public readonly bool FixedCharm;
+            public readonly EItemRarity? RestrictedTablet;
+
+            public ExtremeRewardPlan(Sephirite.Type Type)
+            {
+                FixedTablet = Type == Sephirite.Type.TABLET || Type == Sephirite.Type.TABLET_BOSS;
+                FixedCharm = Type == Sephirite.Type.CHARM;
+                RestrictedTablet = null;
+
+                if (Type == Sephirite.Type.TABLET_BOSS && DungeonManager.Instance != null
+                    && DungeonManager.Instance.hardModeEnvironment.TryGetValue("WEAKBOSSTABLET", out int Weak))
+                {
+                    RestrictedTablet = Weak == 2 ? EItemRarity.Common : EItemRarity.Uncommon;
+                }
+            }
+
+            public bool ShowTabletColumn => !FixedTablet && !FixedCharm;
+            public bool UsesCharms => !FixedTablet;
+            public bool UsesTablets => FixedTablet || !FixedCharm;
+        }
+
         [HarmonyPatch(typeof(Sephirite))]
         public static class Sephirite_Patch
         {
             [HarmonyPatch("GenerateItems")]
             [HarmonyPrefix]
-            static void GenerateItems_Prefix(Sephirite __instance, GameObject actor)
+            static bool GenerateItems_Prefix(Sephirite __instance, GameObject actor)
             {
-                if (!__instance.isServer) return;
+                if (!__instance.isServer) return true;
 
+                Sephirite.Type OriginalType = __instance.type;
                 __instance.appearLimit = 10;
                 if (ModConfig.BossRushMode)
                 {
@@ -2039,6 +2076,18 @@ namespace SPMod
                         __instance.type = Sephirite.Type.TABLET;
                 }
                 CurrentSephiriteType = __instance.type;
+
+                if (!ModConfig.ExtremeSimulation) return true;
+
+                try
+                {
+                    return !GenerateExtremeRewards(__instance, actor, OriginalType);
+                }
+                catch (Exception Ex)
+                {
+                    StarSephiriaMod.LogError($"[Sephirite] 极限奖励生成失败，回退原版: {Ex}");
+                    return true;
+                }
             }
 
             [HarmonyPatch("GenerateItems")]
@@ -2107,6 +2156,296 @@ namespace SPMod
                     __instance.NetworkfreeRerolledCounter = 0;
                 }
             }
+
+            /// <summary>
+            /// 极限模拟战固定列 × 6 行：
+            /// - 普通类型：4 列护符品质 + 1 列石板；
+            /// - 固定神器（CHARM）：4 列护符，无石板列；
+            /// - 固定石板（TABLET/TABLET_BOSS）：4 列石板品质，无单独石板列；
+            ///   被 WEAKBOSSTABLET（根之退）限制时只出对应品质一列。
+            /// 顺序不影响布局，UI 按物品类型和品质分列。返回 false 表示未接管，交回原版生成。
+            /// </summary>
+            private static bool GenerateExtremeRewards(Sephirite Seph, GameObject Actor, Sephirite.Type SephType)
+            {
+                if (Seph.isGenerated || Seph.isAcquired) return false;
+                if (Actor == null || !Actor.TryGetComponent(out UnitAvatar Avatar)) return false;
+                if (!Actor.TryGetComponent(out PlayerSpawner Spawner)) return false;
+
+                ExtremeRewardPlan Plan = new(SephType);
+                List<ItemEntity> AllCharms = Plan.UsesCharms ? BuildExtremeCharmPool(Spawner) : [];
+                List<ItemEntity> AllTablets = Plan.UsesTablets ? BuildExtremeTabletPool(Spawner) : [];
+
+                ExtremeGeneration Gen = new(Seph, Avatar, Seph.CurrentSeed);
+
+                // 还原原版护符池的两条群体规则：已拥有唯一效果时排除其关联唯一物品；
+                // 每轮最多出一个 isExtraDamage 物品。
+                if (Plan.UsesCharms)
+                {
+                    Gen.Excluded.UnionWith(BuildExtremeCharmExclusions(Avatar, AllCharms));
+                    ExcludeExtraDamageItems(Gen, AllCharms);
+                }
+
+                // 先算一次候选+权重，再按品质分列抽取，避免每个品质重复做筛选/权重计算。
+                List<ExtremeCandidate> CharmCandidates = Plan.UsesCharms ? Gen.BuildCandidates(AllCharms) : [];
+                List<ExtremeCandidate> TabletCandidates = Plan.UsesTablets ? Gen.BuildCandidates(AllTablets) : [];
+
+                if (Plan.FixedTablet)
+                {
+                    if (Plan.RestrictedTablet is EItemRarity Only)
+                        Gen.AddGroup(TabletCandidates, Only);
+                    else
+                        foreach (EItemRarity Rarity in ExtremeRarities)
+                            Gen.AddGroup(TabletCandidates, Rarity);
+                }
+                else
+                {
+                    foreach (EItemRarity Rarity in ExtremeRarities)
+                        Gen.AddGroup(CharmCandidates, Rarity);
+
+                    if (!Plan.FixedCharm)
+                        Gen.AddGroup(TabletCandidates, null);
+                }
+
+                if (Gen.Result.Count == 0) return false;
+
+                Seph.rewards.Clear();
+                foreach (SephiriteRewardMetadata Reward in Gen.Result)
+                    Seph.rewards.Add(Reward);
+                Seph.NetworkisGenerated = true;
+                return true;
+            }
+
+            // 只从该玩家已解锁的护符/石板里选，不再用全物品库补足。
+            private static List<ItemEntity> BuildExtremeCharmPool(PlayerSpawner Spawner)
+            {
+                List<ItemEntity> Pool = [];
+                foreach (int Id in Spawner.unlockedCharms)
+                {
+                    ItemEntity Item = ItemDatabase.FindItemById(Id);
+                    if (Item != null && Item.type == EItemType.Charm) Pool.Add(Item);
+                }
+                return Pool;
+            }
+
+            private static List<ItemEntity> BuildExtremeTabletPool(PlayerSpawner Spawner)
+            {
+                List<ItemEntity> Pool = [];
+                foreach (int Id in Spawner.unlockedStoneTablets)
+                {
+                    ItemEntity Item = ItemDatabase.FindItemById(Id);
+                    if (Item != null && Item.type == EItemType.StoneTablet) Pool.Add(Item);
+                }
+                return Pool;
+            }
+
+            /// <summary>一次极限奖励生成的状态：随机数、已选/排除集合、结果与按列加权抽取。</summary>
+            private sealed class ExtremeGeneration
+            {
+                public readonly Sephirite Seph;
+                public readonly UnitAvatar Avatar;
+                public readonly Random Rand;
+                public readonly HashSet<int> Used = [];
+                public readonly HashSet<int> Excluded = [];
+                public readonly List<SephiriteRewardMetadata> Result = [];
+
+                public ExtremeGeneration(Sephirite Seph, UnitAvatar Avatar, int Seed)
+                {
+                    this.Seph = Seph;
+                    this.Avatar = Avatar;
+                    Rand = new Random(Seed);
+                }
+
+                public bool IsCandidate(ItemEntity? Item) => IsExtremeRewardCandidate(Seph, Avatar, Item, Excluded);
+
+                /// <summary>一次性筛出候选并按原版权重预计算，后续各品质列复用。</summary>
+                public List<ExtremeCandidate> BuildCandidates(List<ItemEntity> All)
+                {
+                    List<ExtremeCandidate> Pool = [];
+                    foreach (ItemEntity Item in All)
+                    {
+                        if (!IsCandidate(Item)) continue;
+
+                        int Weight = Mathf.Max(0, GetExtremeItemWeight(Item, Avatar));
+                        if (Weight <= 0) continue;
+                        Pool.Add(new ExtremeCandidate(Item, Weight));
+                    }
+                    return Pool;
+                }
+
+                /// <summary>按品质（Legend 含 Eternal；null 不限）补一列，最多 6 个；按原版权重不放回抽取。</summary>
+                public void AddGroup(List<ExtremeCandidate> All, EItemRarity? Rarity)
+                {
+                    List<ExtremeCandidate> Pool = [];
+                    foreach (ExtremeCandidate Candidate in All)
+                    {
+                        if (Used.Contains(Candidate.Item.id)) continue;
+                        if (!ExtremeRarityMatches(Candidate.Item.rarity, Rarity)) continue;
+                        Pool.Add(Candidate);
+                    }
+
+                    for (int i = 0; i < ExtremeRewardColumnCount && Pool.Count > 0; i++)
+                    {
+                        int Total = 0;
+                        foreach (ExtremeCandidate Candidate in Pool) Total += Candidate.Weight;
+                        if (Total <= 0) break;
+
+                        int Roll = Rand.Next(1, Total + 1);
+                        int Index = Pool.Count - 1;
+                        for (int j = 0; j < Pool.Count; j++)
+                        {
+                            Roll -= Pool[j].Weight;
+                            if (Roll <= 0)
+                            {
+                                Index = j;
+                                break;
+                            }
+                        }
+
+                        ItemEntity Picked = Pool[Index].Item;
+                        Pool.RemoveAt(Index);
+                        AddReward(Picked);
+                    }
+                }
+
+                public void AddReward(ItemEntity Item)
+                {
+                    Used.Add(Item.id);
+                    Result.Add(new SephiriteRewardMetadata(ItemDatabase.GenerateInstanceID(Rand), Item.id));
+                    Seph.appearedItems.Enqueue(Item.id);
+                    while (Seph.appearedItems.Count > Seph.appearLimit)
+                        Seph.appearedItems.Dequeue();
+                }
+            }
+
+            private readonly struct ExtremeCandidate
+            {
+                public readonly ItemEntity Item;
+                public readonly int Weight;
+
+                public ExtremeCandidate(ItemEntity Item, int Weight)
+                {
+                    this.Item = Item;
+                    this.Weight = Weight;
+                }
+            }
+
+            private static bool ExtremeRarityMatches(EItemRarity ItemRarity, EItemRarity? Rarity)
+            {
+                if (Rarity == null) return true;
+                if (Rarity == EItemRarity.Legend)
+                    return ItemRarity == EItemRarity.Legend || ItemRarity == EItemRarity.Eternal;
+                return ItemRarity == Rarity;
+            }
+
+            /// <summary>护符用原版 GridInventory.GetItemDropWeight；其他（石板）用默认掉落权重。</summary>
+            private static int GetExtremeItemWeight(ItemEntity Item, UnitAvatar Avatar)
+            {
+                if (Item.type == EItemType.Charm)
+                    return Avatar.Inventory != null ? Avatar.Inventory.GetItemDropWeight(Item) : 1;
+                return KeywordDatabase.GetConstValue("defaultItemDropWeight");
+            }
+
+            /// <summary>按原版 GenerateItems 的护符筛选规则判断候选；Excluded 为关联唯一物品/额外伤害组排除表。</summary>
+            private static bool IsExtremeRewardCandidate(Sephirite Seph, UnitAvatar Avatar, ItemEntity? Item, HashSet<int> Excluded)
+            {
+                if (Item == null || Excluded.Contains(Item.id)) return false;
+                if (Seph.appearedItems.Contains(Item.id)) return false;
+
+                // 石板：原版只做“最近出现过”过滤，不检查 cannotBeReward / IsDisabledFor。
+                if (Item.type == EItemType.StoneTablet) return true;
+
+                if (Item.cannotBeReward || Item.IsDisabledFor(Avatar)) return false;
+                if (Item.type != EItemType.Charm) return true;
+                if (Item.resourcePrefab == null || !Item.resourcePrefab.TryGetComponent(out Charm_Basic Charm)) return false;
+                if (!Charm.IsAdvancedUnlockedFor(Avatar)) return false;
+
+                GridInventory? Inv = Avatar.Inventory;
+
+                // 羁绊神器（Dual）：原版要求对应连击效果已启用且层数 > 0 才入池。
+                if (Item.isDual)
+                {
+                    bool Active = false;
+                    if (Inv != null)
+                    {
+                        foreach (string Category in Item.categories)
+                        {
+                            ComboEffectBase Combo = Inv.FindComboEffect(Category);
+                            if (Combo != null && Combo.isEnabled && Combo.lastAppliedComboEffectCount > 0)
+                            {
+                                Active = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!Active) return false;
+                }
+
+                // 武器相关护符：当前武器匹配才入池。
+                if (Charm.isWeaponRelatedCharm)
+                {
+                    WeaponControllerSimple? Weapon = Avatar.GetComponent<WeaponControllerSimple>();
+                    if (Weapon == null || Weapon.currentWeapon == null
+                        || Weapon.currentWeapon.weaponType != Charm.relatedWeapon)
+                        return false;
+                }
+
+                if (Inv == null) return true;
+                if (!Inv.HasItem(Item, out _, out _, out _)) return true;
+
+                // 已拥有：有羁绊（unique pair）时只排除满级；否则唯一效果不再出。
+                if (Inv.uniquePairCount > 0)
+                {
+                    foreach (Charm_Basic Existing in Inv.charms.Values)
+                    {
+                        if (Existing != null && Existing.Item != null && Existing.Item.EntityID == Item.id)
+                            return !Existing.IsUniquePairLevelMaxed;
+                    }
+                    return true;
+                }
+                return !Charm.isUniqueEffect;
+            }
+
+            /// <summary>原版：已拥有唯一效果护符时，把它的关联唯一物品从池中排除。</summary>
+            private static HashSet<int> BuildExtremeCharmExclusions(UnitAvatar Avatar, List<ItemEntity> AllCharms)
+            {
+                HashSet<int> Excluded = [];
+                GridInventory? Inv = Avatar.Inventory;
+                if (Inv == null) return Excluded;
+
+                foreach (ItemEntity Item in AllCharms)
+                {
+                    if (Item.type != EItemType.Charm || Item.resourcePrefab == null) continue;
+                    if (!Item.resourcePrefab.TryGetComponent(out Charm_Basic Charm)) continue;
+                    if (!Charm.isUniqueEffect || Charm.connectedUniqueItems == null || Charm.connectedUniqueItems.Count == 0) continue;
+                    if (!Inv.HasItem(Item, out _, out _, out _)) continue;
+
+                    foreach (ItemEntity Connected in Charm.connectedUniqueItems)
+                    {
+                        if (Connected != null) Excluded.Add(Connected.id);
+                    }
+                }
+                return Excluded;
+            }
+
+            /// <summary>原版：一轮生成里 isExtraDamage 物品只随机保留一个。</summary>
+            private static void ExcludeExtraDamageItems(ExtremeGeneration Gen, List<ItemEntity> AllCharms)
+            {
+                List<ItemEntity> ExtraDamage = [];
+                foreach (ItemEntity Item in AllCharms)
+                {
+                    if (!Item.isExtraDamage) continue;
+                    if (!Gen.IsCandidate(Item)) continue;
+                    ExtraDamage.Add(Item);
+                }
+                if (ExtraDamage.Count <= 1) return;
+
+                ItemEntity Chosen = ExtraDamage[Gen.Rand.Next(ExtraDamage.Count)];
+                foreach (ItemEntity Item in ExtraDamage)
+                {
+                    if (Item != Chosen) Gen.Excluded.Add(Item.id);
+                }
+            }
+
         }
 
         [HarmonyPatch(typeof(GridInventory))]
@@ -2221,6 +2560,17 @@ namespace SPMod
                             __instance.unlockedCharms.Add(ID);
                     }
                 }
+            }
+        }
+
+        [HarmonyPatch(typeof(ComboEffect_FlameSword))]
+        public static class ComboEffect_FlameSword_Patch
+        {
+            [HarmonyPatch("get_CurrentMinCooldownTime")]
+            [HarmonyPostfix]
+            static void GetCurrentMinCooldownTime_Postfix(ComboEffect_FlameSword __instance, ref float __result)
+            {
+                __result = Mathf.Max(0f, __instance.minCooldownTime / __instance.Networkavatar.GetStatMultiplier(TextFile.FlameSwordCooldown));
             }
         }
 

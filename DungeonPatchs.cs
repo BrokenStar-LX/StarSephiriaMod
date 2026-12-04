@@ -33,7 +33,7 @@ namespace SPMod
             GameTriggers.OnEnterDungeonFromTownDetailed += stageName => StarSephiriaMod.LogInfoDungeon($"传送名：{stageName}");
         }
 
-        public static float Seed = 0;
+        public static int WeeklySeedValue = 0;
         public static Dictionary<string, List<string>> NoAddExp = [];
 
         public const string PartyKey = "__BossRushParty__";
@@ -161,7 +161,7 @@ namespace SPMod
             StarSephiriaMod.LogInfoDungeon($"—初始化模式数据—");
             if (SaveManager.Current.GetInt("HardModeShard_[Star's Sephiria Mod]BossRushMode_Level", 0) == 1)
             {
-                Seed = (float)new Random().NextDouble();
+                WeeklySeedValue = WeeklySeed.GetCurrentSeed();
                 DefeatMoleElite = [];
                 DefeatMolelandBossDictionary = [];
                 DefeatGrasslandBossDictionary = [];
@@ -193,7 +193,7 @@ namespace SPMod
             }
             if (PlayerSpawner.MultiplayerList.Count <= 1)
             {
-                SaveManager.CurrentRun.SetFloat("[Star's Sephiria Mod]BossRush_Seed", Seed);
+                SaveManager.CurrentRun.SetInt("[Star's Sephiria Mod]BossRush_WeeklySeed", WeeklySeedValue);
                 foreach (string Player in StarSephiriaMod.CostumeType.Keys)
                 {
                     SaveManager.CurrentRun.SetString("[Star's Sephiria Mod]BossRush_Player", Player);
@@ -231,11 +231,9 @@ namespace SPMod
             if (UseDPS)
             {
                 DPSData.Clear();
-                UseQQBossDamage.Clear();
                 UseDPS = false;
             }
-            if (NoHitCount.Count > 0)
-                NoHitCount.Clear();
+            ClearNoHit();
         }
 
         private static void InitializeModGameDataOnEnter()
@@ -301,8 +299,8 @@ namespace SPMod
 
                 if (SaveManager.Current.GetInt("HardModeShard_[Star's Sephiria Mod]BossRushMode_Level", 0) == 1)
                 {
-                    Seed = SaveManager.CurrentRun.GetFloat("[Star's Sephiria Mod]BossRush_Seed", (float)new Random().NextDouble());
-                    StarSephiriaMod.LogInfoDungeon($"BossRush种子：{Seed}");
+                    WeeklySeedValue = SaveManager.CurrentRun.GetInt("[Star's Sephiria Mod]BossRush_WeeklySeed", WeeklySeed.GetCurrentSeed());
+                    StarSephiriaMod.LogInfoDungeon($"BossRush周种子：{WeeklySeedValue}");
 
                     DefeatMoleElite = [];
                     DefeatMolelandBossDictionary = [];
@@ -444,7 +442,7 @@ namespace SPMod
                 DefeatMoleElite[PartyKey] = false;
         }
 
-        private static string? PickBoss(Dictionary<string, List<string>> Dict, bool random)
+        private static string? PickBoss(Dictionary<string, List<string>> Dict, bool random, int step = 0)
         {
             List<string> List = PartyList(Dict);
             if (List.Count == 0) return null;
@@ -452,9 +450,8 @@ namespace SPMod
             int idx = 0;
             if (random)
             {
-                idx = Mathf.FloorToInt(Seed * List.Count);
-                if (idx >= List.Count) idx = List.Count - 1;
-                if (idx < 0) idx = 0;
+                // 同一周所有玩家拿到同一套 Boss 顺序；step 区分草原/图书馆的抽取。
+                idx = WeeklySeed.PickIndex(WeeklySeedValue, step, List.Count);
             }
             return List[idx];
         }
@@ -834,13 +831,13 @@ namespace SPMod
                             else if (FloorName == GrasslandRestFloor)
                             {
                                 // 城镇 → 图书馆入口：还有没打的草原 Boss 就继续打，避免跳过
-                                string? To = PickBoss(DefeatGrasslandBossDictionary, random: true);
+                                string? To = PickBoss(DefeatGrasslandBossDictionary, random: true, step: 1);
                                 if (To != null && FloorNameToKey.TryGetValue(To, out var targetGuid))
                                     floorGuid = targetGuid;
                             }
                             else if (FloorName == LibraryRestFloor)
                             {
-                                string? To = PickBoss(DefeatLibraryBossDictionary, random: true);
+                                string? To = PickBoss(DefeatLibraryBossDictionary, random: true, step: 2);
                                 if (To != null && FloorNameToKey.TryGetValue(To, out var targetGuid))
                                 {
                                     floorGuid = targetGuid;
@@ -1576,12 +1573,6 @@ namespace SPMod
                 try
                 {
                     StarSephiriaMod.LogInfoDungeon($"生成的BOSS实体: {__instance.bossSocialID.avatarPrefab.name}");
-                    UseDPS = true;
-                    if (PlayerSpawner.MultiplayerList.Count <= 1)
-                    {
-                        PlayerAvatar Player = PlayerSpawner.MultiplayerList[0].PlayerAvatar;
-                        NoHitCount.Add(Player, new NoHitRecord(Player.GetCustomStatUnsafe(ModText.CurrentRosion)));
-                    }
                     if (ModConfig.HardMode > 0)
                     {
                         if (__instance.bossSocialID.avatarPrefab.name == "Askard_Chapter5-3")

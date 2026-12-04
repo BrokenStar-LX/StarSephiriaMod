@@ -8,11 +8,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 前置模组：星的工具库。只编译引用，不拷贝 DLL（运行时由工坊依赖先加载）。 -->
-    <ProjectReference Include="..\StarToolBox\StarToolBox.csproj" Private="false" />
-  </ItemGroup>
-
-  <ItemGroup>
     <!-- 原版模组本地化加载方式：metadata 里声明 localization 模块，文件夹随包发布。 -->
     <None Update="Localization\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
@@ -378,6 +373,9 @@
     <Reference Include="Newtonsoft.Json">
       <HintPath>..\..\..\SteamLibrary\steamapps\common\Sephiria\Sephiria_Data\Managed\Newtonsoft.Json.dll</HintPath>
       <Private>false</Private>
+    </Reference>
+    <Reference Include="StarToolBox">
+      <HintPath>..\StarToolBox\bin\Debug\netstandard2.1\StarToolBox.dll</HintPath>
     </Reference>
     <Reference Include="UniTask">
       <HintPath>..\..\..\SteamLibrary\steamapps\common\Sephiria\Sephiria_Data\Managed\UniTask.dll</HintPath>

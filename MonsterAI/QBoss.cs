@@ -460,8 +460,8 @@ namespace SPMod.MonsterAI
                             travelTime += 0.5f;
                             Vector2 vector = __instance.transform.position + Vector3.up * 0.5f;
                             long hostileFactionLayers = __instance.GetHostileFactionLayers(EDamageFromType.DirectAttack);
-                            int Count = 60;
-                            if (Hard >= 4) Count = 72;
+                            int Count = 54;
+                            if (Hard >= 4) Count = 66;
                             float angleStep = 360f / Count;
                             int Stack = 16;
                             float baseTravel = travelTime * 0.5f;

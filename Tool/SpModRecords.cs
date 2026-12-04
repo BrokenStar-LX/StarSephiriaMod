@@ -1,3 +1,5 @@
+using System;
+
 namespace SPMod
 {
     /// <summary>污血类效果的血量快照：记录当前血量、待恢复量和是否禁止回血。</summary>
@@ -15,16 +17,55 @@ namespace SPMod
         }
     }
 
-    /// <summary>无伤挑战记录：保存战斗状态和当前命中数。</summary>
+    /// <summary>
+    /// 无伤挑战记录：战斗开始时订阅玩家的受伤/格挡/闪避事件并计数，
+    /// 战斗结束或死亡时退订。
+    /// </summary>
     public class NoHitRecord
     {
         /// <summary>是否处于战斗中。</summary>
         public bool InBattle = false;
-        /// <summary>当前已受击次数。</summary>
-        public int CurrenHit;
-        public NoHitRecord(int Curren)
+        /// <summary>本次战斗的命中次数（受伤 + 格挡 + 闪避），0 即无伤。</summary>
+        public int Hits;
+
+        private PlayerAvatar? Player;
+        private Action<DamageInstance>? DamagedHandler;
+        private Action<DamageInstance, bool>? GuardHandler;
+        private Action<DamageInstance>? EvadeHandler;
+        private Action<DamageInstance>? DieHandler;
+        public void Subscribe(PlayerAvatar Target)
         {
-            CurrenHit = Curren;
+            if (Player == Target) return;
+            Unsubscribe();
+            Player = Target;
+            DamagedHandler = _ => Hits++;
+            GuardHandler = (_, __) => Hits++;
+            EvadeHandler = _ => Hits++;
+            DieHandler = _ =>
+            {
+                InBattle = false;
+                Unsubscribe();
+            };
+            Target.OnDamagedServerside += DamagedHandler;
+            Target.OnGuardSucceeded += GuardHandler;
+            Target.OnEvade += EvadeHandler;
+            Target.OnDie += DieHandler;
+        }
+
+        public void Unsubscribe()
+        {
+            if (Player != null)
+            {
+                if (DamagedHandler != null) Player.OnDamagedServerside -= DamagedHandler;
+                if (GuardHandler != null) Player.OnGuardSucceeded -= GuardHandler;
+                if (EvadeHandler != null) Player.OnEvade -= EvadeHandler;
+                if (DieHandler != null) Player.OnDie -= DieHandler;
+            }
+            Player = null;
+            DamagedHandler = null;
+            GuardHandler = null;
+            EvadeHandler = null;
+            DieHandler = null;
         }
     }
 

@@ -1,5 +1,6 @@
 ﻿using HarmonyLib;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
@@ -10,12 +11,58 @@ using Random = UnityEngine.Random;
 
 namespace SPMod.MonsterAI
 {
+    public class LibraryGuardChakramTrails : MonoBehaviour
+    {
+        public TrailRenderer[] Trails = [];
+    }
+
     [HarmonyPatch]
     public static class LibraryGuard
     {
         public static int Hard
         {
             get { return ModConfig.HardMode; }
+        }
+
+        // 电轮拖尾：半径完全展开（>= 3）后才开启
+        private static readonly Color ChakramTrailColor = new Color(0.6f, 0.9f, 1f, 1f);
+        private static Material? ChakramTrailMaterial;
+
+        private static Material? GetChakramTrailMaterial()
+        {
+            if (ChakramTrailMaterial != null) return ChakramTrailMaterial;
+            Shader? Shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
+            if (Shader == null) return null;
+            ChakramTrailMaterial = new Material(Shader);
+            return ChakramTrailMaterial;
+        }
+
+        private static TrailRenderer CreateChakramTrail(GameObject Chakram)
+        {
+            TrailRenderer? Trail = Chakram.GetComponent<TrailRenderer>();
+            if (Trail == null) Trail = Chakram.AddComponent<TrailRenderer>();
+            Material? Mat = GetChakramTrailMaterial();
+            if (Mat != null) Trail.material = Mat;
+            Trail.time = 0.3f;
+            Trail.startWidth = 0.4f;
+            Trail.endWidth = 0f;
+            Trail.minVertexDistance = 0.05f;
+            Trail.numCapVertices = 2;
+            Trail.numCornerVertices = 2;
+            Trail.textureMode = LineTextureMode.Stretch;
+            Gradient Fade = new();
+            Fade.SetKeys(
+                [new GradientColorKey(ChakramTrailColor, 0f), new GradientColorKey(ChakramTrailColor, 1f)],
+                [new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f)]);
+            Trail.colorGradient = Fade;
+            SpriteRenderer? Renderer = Chakram.GetComponentInChildren<SpriteRenderer>(true);
+            if (Renderer != null)
+            {
+                Trail.sortingLayerID = Renderer.sortingLayerID;
+                Trail.sortingOrder = Renderer.sortingOrder;
+            }
+            Trail.emitting = false;
+            return Trail;
         }
         // UnitAI_LibraryGuard 反射字段
         private static readonly FieldInfo? patternQueueField;
@@ -193,8 +240,6 @@ namespace SPMod.MonsterAI
                         else if (__instance.currentState == Unit_LibraryGuard.EState.Chakram)
                         {
                             Chakram(__instance);
-                            if (Hard >= 3)
-                                Laser(__instance);
                         }
                         for (int n = __instance.attackedList.Count - 1; n >= 0; n--)
                         {
@@ -293,21 +338,36 @@ namespace SPMod.MonsterAI
                         {
                             if (chakrams == null)
                             {
-                                chakrams = new GameObject[3];
-                                for (int i = 0; i < 3; i++)
+                                chakrams = new GameObject[15];
+                                TrailRenderer[] Trails = new TrailRenderer[15];
+                                for (int i = 0; i < 15; i++)
                                 {
                                     chakrams[i] = Object.Instantiate(__instance.chakramPrefab, __instance.chakramCenterPoint.position, Quaternion.identity);
+                                    Trails[i] = CreateChakramTrail(chakrams[i]);
                                     chakrams[i].SetActive(true);
                                 }
                                 ChakramsRef!(__instance) = chakrams;
+                                LibraryGuardChakramTrails? TrailHolder = __instance.GetComponent<LibraryGuardChakramTrails>();
+                                if (TrailHolder == null) TrailHolder = __instance.gameObject.AddComponent<LibraryGuardChakramTrails>();
+                                TrailHolder.Trails = Trails;
                             }
                             else
                             {
-                                for (int i = 0; i < 3; i++)
+                                TrailRenderer[]? Trails = __instance.GetComponent<LibraryGuardChakramTrails>()?.Trails;
+                                bool TrailOn = __instance.chakramState == 1 && __instance.currentChakramRadius >= 3f;
+                                for (int ring = 0; ring < 5; ring++)
                                 {
-                                    Vector2 vector2FromAngle2 = HorayUtility.GetVector2FromAngle(__instance.currentChakramAngle + i * 120f);
-                                    vector2FromAngle2.y *= 0.625f;
-                                    chakrams[i].transform.position = __instance.chakramCenterPoint.position + (Vector3)vector2FromAngle2 * __instance.currentChakramRadius;
+                                    float RingRadius = __instance.currentChakramRadius + ring * 2f * (__instance.currentChakramRadius / 3f);
+                                    bool Reverse = ring == 1 || ring == 3;
+                                    float RingAngle = Reverse ? -__instance.currentChakramAngle : __instance.currentChakramAngle;
+                                    for (int i = 0; i < 3; i++)
+                                    {
+                                        Vector2 vector2FromAngle2 = HorayUtility.GetVector2FromAngle(RingAngle + i * 120f);
+                                        vector2FromAngle2.y *= 0.625f;
+                                        chakrams[ring * 3 + i].transform.position = __instance.chakramCenterPoint.position + (Vector3)vector2FromAngle2 * RingRadius;
+                                        if (Trails != null && Trails[ring * 3 + i] != null)
+                                            Trails[ring * 3 + i].emitting = TrailOn;
+                                    }
                                 }
                             }
                         }
@@ -473,46 +533,49 @@ namespace SPMod.MonsterAI
                 if (__instance.laserPhase == 0)
                 {
                     Vector3 Vec = __instance.laserMoveTargetPosition - __instance.transform.position;
-                    __instance.TopdownRigidbody.RequestMove(Vec * __instance.laserPhaseTimer.time * 2f * Time.deltaTime);
-                    if (__instance.laserPhaseTimer.Update(Time.deltaTime))
-                    {
-                        __instance.laserPhase = 1;
-                    }
+                    __instance.TopdownRigidbody.RequestMove(Vec * __instance.laserPhaseTimer.time * 0.5f * Time.deltaTime);
+                    if (__instance.laserPhaseTimer.Update(Time.deltaTime * 2f)) __instance.laserPhase = 1;
                 }
-                else if (__instance.laserAttackIntervalTimer.Update(Time.deltaTime))
-                {
-                    for (int j = 0; j < 3; j++)
-                    {
-                        Vector3 vector3FromAngle2 = HorayUtility.GetVector3FromAngle(__instance.laserTargetAngle + j * 360f / 3f);
-                        Bullet.Pool.Spawn(__instance.laserPrefab, __instance.laserStartPoint.position, false, EDamageFromType.DirectAttack, "BasicAttack",
-                            __instance.RequestStandardDamage(), 0, 0f, __instance, __instance.GetHostileFactionLayers(EDamageFromType.DirectAttack), 0f,
-                            __instance.laserStartPoint.position, __instance.laserStartPoint.position + vector3FromAngle2.normalized * 10f, Hard >= 4 ? null : laserAttackedList, null, 0f, EDamageElementalType.Physical, true);
-                    }
-                    int newLaserAttackCount = laserAttackCount + 1;
-                    LaserAttackCountRef!(__instance) = newLaserAttackCount;
-
-                    if (newLaserAttackCount >= __instance.laserAttackMaxCount)
-                    {
-                        __instance.NetworkcurrentState = Unit_LibraryGuard.EState.Idle;
-                    }
-                }
-                if (__instance.laserPhase == 1 && Hard < 3)
+                if (__instance.laserPhase == 1)
                 {
                     Vector3 Vec = __instance.laserMoveTargetPosition - __instance.transform.position;
-                    __instance.TopdownRigidbody.RequestMove(Vec * __instance.laserPhaseTimer.time * 0.33f * Time.deltaTime);
+                    float SpeedMult = 0.8f + Hard * 0.1f;
+                    SpeedMult *= 0.5f;
+                    __instance.TopdownRigidbody.RequestMove(Vec * __instance.laserPhaseTimer.time * SpeedMult * Time.deltaTime);
+                    if (__instance.laserAttackIntervalTimer.Update(Time.deltaTime * SpeedMult * 0.18f))
+                    {
+                        int Max = 60 + 10 * Hard;
+                        for (int i = 0; i < Max; i++)
+                        {
+                            float currentAngle = 360f / Max * i;
+                            Vector2 attackDirection = HorayUtility.GetVector2FromAngle(currentAngle).normalized;
+                            Vector3 Pos = __instance.TopdownActor.Position_Center;
+                            Vector2 targetPos = (Vector2)Pos + attackDirection * 10f;
+                            Bullet a = Bullet.Pool.Spawn(__instance.zigzagBulletPrefab, Pos, false, EDamageFromType.DirectAttack, "ZigzagBullet", __instance.RequestStandardDamage() * 0.5f, 0, 0f, __instance, __instance.GetHostileFactionLayers(EDamageFromType.DirectAttack), 0f, Pos, targetPos, null, null);
+                            a.tileCollision = Bullet.ETileCollision.Destroy;
+                            a.speedScale *= 1.25f;
+                        }
+                        int newLaserAttackCount = laserAttackCount + 4;
+                        LaserAttackCountRef!(__instance) = newLaserAttackCount;
+                        if (newLaserAttackCount >= __instance.laserAttackMaxCount)
+                        {
+                            __instance.NetworkcurrentState = Unit_LibraryGuard.EState.Idle;
+                        }
+                    }
                 }
                 currentLaserAimTimer += Time.deltaTime;
                 CurrentLaserAimTimerRef!(__instance) = currentLaserAimTimer;
 
                 var laserTarget = LaserTargetRef!(__instance);
-                if (laserTarget != null)
-                {
-                    float angle = HorayUtility.GetAngle(laserTarget.transform.position, __instance.laserStartPoint.position);
-                    __instance.currentLaserAimSpeed = Mathf.Lerp(__instance.laserAimRotateSpeed, __instance.laserAimRotateSpeedEnd, currentLaserAimTimer / __instance.currentLaserAimTime);
-                    float AimSpeedMult = Time.deltaTime;
-                    if (Hard >= 2) AimSpeedMult *= 1.1f;
-                    __instance.NetworklaserTargetAngle = Mathf.MoveTowardsAngle(__instance.laserTargetAngle, angle, __instance.currentLaserAimSpeed * AimSpeedMult);
-                }
+                if (laserTarget != null) __instance.laserMoveTargetPosition = laserTarget.transform.position;
+            }
+
+            /// <summary>困难模式下激光已改为环形弹幕，取消原版三段预警线。</summary>
+            [HarmonyPatch("RpcCreateLaserWarning")]
+            [HarmonyPrefix]
+            static bool RpcCreateLaserWarning_Prefix()
+            {
+                return Hard <= 0;
             }
 
             static void SpinDash(Unit_LibraryGuard __instance)
@@ -655,14 +718,15 @@ namespace SPMod.MonsterAI
 
             static void Chakram(Unit_LibraryGuard __instance)
             {
-                if (chakramCollidersField == null)
+                if (chakramCollidersField == null || spinDashCollidersField == null)
                 {
                     StarSephiriaMod.LogError("[Unit_LibraryGuard][Chakram]获取反射失败");
                     return;
                 }
 
                 var chakramColliders = ChakramCollidersRef!();
-                __instance.NetworkcurrentChakramAngle = __instance.currentChakramAngle + Time.deltaTime * 1080f;
+                var spinDashColliders = SpinDashCollidersRef!();
+                __instance.NetworkcurrentChakramAngle = __instance.currentChakramAngle + Time.deltaTime * (85f + Hard * 5f);
                 if (__instance.currentChakramAngle > 360f)
                 {
                     __instance.NetworkcurrentChakramAngle = __instance.currentChakramAngle - 360f;
@@ -682,62 +746,98 @@ namespace SPMod.MonsterAI
                 else if (__instance.chakramState == 1)
                 {
                     Vector3 Vec = __instance.chakramTargetPosition - __instance.transform.position;
-                    float SpeedMult = 0.25f;
-                    if (Hard >= 3) SpeedMult = 0.1f;
-                    if (Hard >= 4) SpeedMult += 0.05f;
+                    float SpeedMult = Hard >= 4 ? 0.05f : 0.01f;
                     __instance.TopdownRigidbody.RequestMove(Vec * __instance.chakramMoveSpeed * SpeedMult * Time.deltaTime);
-
-                    __instance.NetworkcurrentChakramRadius = __instance.currentChakramRadius + Time.deltaTime * 2f;
-                    if (__instance.currentChakramRadius > 3f)
+                    if (__instance.currentChakramRadius > 2.99f)
                     {
                         __instance.NetworkcurrentChakramRadius = 3f;
-                    }
-                    for (int l = 0; l < 3; l++)
-                    {
-                        Vector2 vector2FromAngle = HorayUtility.GetVector2FromAngle(__instance.currentChakramAngle + l * 120f);
-                        vector2FromAngle.y *= 0.625f;
-                        int MaxColliders = HorayPhysics2D.OverlapCircle((Vector2)__instance.chakramCenterPoint.position + vector2FromAngle * __instance.currentChakramRadius, 0.5f, chakramColliders, CombatManager.Topdown1FLayerMask);
-                        for (int m = 0; m < MaxColliders; m++)
+                        for (int ring = 0; ring < 5; ring++)
                         {
-                            if (chakramColliders[m].TryGetComponent(out Hitbox hitbox2))
+                            float RingRadius = __instance.currentChakramRadius + ring * __instance.currentChakramRadius * 0.75f;
+                            bool Reverse = ring == 1 || ring == 3;
+                            float RingAngle = Reverse ? -__instance.currentChakramAngle : __instance.currentChakramAngle;
+                            for (int l = 0; l < 3; l++)
                             {
-                                CombatBehaviour combatBehaviour2 = hitbox2.GetCombatBehaviour(0);
-                                if (!combatBehaviour2) continue;
-                                bool flag2 = false;
+                                Vector2 vector2FromAngle = HorayUtility.GetVector2FromAngle(RingAngle + l * 120f);
+                                vector2FromAngle.y *= 0.625f;
+                                int MaxColliders = HorayPhysics2D.OverlapCircle((Vector2)__instance.chakramCenterPoint.position + vector2FromAngle * RingRadius, 0.5f, chakramColliders, CombatManager.Topdown1FLayerMask);
+                                for (int m = 0; m < MaxColliders; m++)
+                                {
+                                    if (chakramColliders[m].TryGetComponent(out Hitbox hitbox2))
+                                    {
+                                        CombatBehaviour combatBehaviour2 = hitbox2.GetCombatBehaviour(0);
+                                        if (!combatBehaviour2) continue;
+                                        bool flag2 = false;
+                                        using (List<Unit_LibraryGuard.Attacked>.Enumerator enumerator = __instance.attackedList.GetEnumerator())
+                                        {
+                                            while (enumerator.MoveNext())
+                                            {
+                                                if (enumerator.Current.combatBehaviour == combatBehaviour2)
+                                                {
+                                                    flag2 = true;
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                        if (!flag2)
+                                        {
+                                            DamageInstance damage2 = DamageInstance.GetDamage(
+                                                __instance, "Chakram", __instance.transform.position, __instance.GetHostileFactionLayers(EDamageFromType.DirectAttack),
+                                                __instance.RequestStandardDamage(), EDamageType.Slice, EDamageFromType.DirectAttack, __instance.spinDashDirection, 25, 1f);
+                                            combatBehaviour2.ApplyDamage(damage2);
+                                            __instance.attackedList.Add(new Unit_LibraryGuard.Attacked
+                                            {
+                                                timer = 0f,
+                                                combatBehaviour = combatBehaviour2
+                                            });
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        int MaxBodyColliders = HorayPhysics2D.OverlapBox((Vector2)__instance.transform.position + __instance.spinDashCollisionOffset, __instance.spinDashCollisionSize, 0f, spinDashColliders, CombatManager.Topdown1FLayerMask);
+                        for (int m = 0; m < MaxBodyColliders; m++)
+                        {
+                            if (spinDashColliders[m].TryGetComponent(out Hitbox hitbox3))
+                            {
+                                CombatBehaviour combatBehaviour3 = hitbox3.GetCombatBehaviour(0);
+                                if (!combatBehaviour3) continue;
+                                bool flag3 = false;
                                 using (List<Unit_LibraryGuard.Attacked>.Enumerator enumerator = __instance.attackedList.GetEnumerator())
                                 {
                                     while (enumerator.MoveNext())
                                     {
-                                        if (enumerator.Current.combatBehaviour == combatBehaviour2)
+                                        if (enumerator.Current.combatBehaviour == combatBehaviour3)
                                         {
-                                            flag2 = true;
+                                            flag3 = true;
                                             break;
                                         }
                                     }
                                 }
-                                if (!flag2)
+                                if (!flag3)
                                 {
-                                    DamageInstance damage2 = DamageInstance.GetDamage(
+                                    DamageInstance damage3 = DamageInstance.GetDamage(
                                         __instance, "Chakram", __instance.transform.position, __instance.GetHostileFactionLayers(EDamageFromType.DirectAttack),
                                         __instance.RequestStandardDamage(), EDamageType.Slice, EDamageFromType.DirectAttack, __instance.spinDashDirection, 25, 1f);
-                                    combatBehaviour2.ApplyDamage(damage2);
+                                    combatBehaviour3.ApplyDamage(damage3);
                                     __instance.attackedList.Add(new Unit_LibraryGuard.Attacked
                                     {
                                         timer = 0f,
-                                        combatBehaviour = combatBehaviour2
+                                        combatBehaviour = combatBehaviour3
                                     });
                                 }
                             }
                         }
+                        if (__instance.chakramEndTimer.Update(Time.deltaTime * 0.5f))
+                        {
+                            __instance.NetworkchakramState = 2;
+                        }
                     }
-                    if (__instance.chakramEndTimer.Update(Time.deltaTime))
-                    {
-                        __instance.NetworkchakramState = 2;
-                    }
+                    else __instance.NetworkcurrentChakramRadius = Mathf.Lerp(__instance.currentChakramRadius, 3f, 0.15f);
                 }
                 else if (__instance.chakramState == 2)
                 {
-                    __instance.NetworkcurrentChakramRadius = __instance.currentChakramRadius - Time.deltaTime * 5f;
+                    __instance.NetworkcurrentChakramRadius = Mathf.Lerp(__instance.currentChakramRadius, 0f, 0.15f);
                     if (__instance.currentChakramRadius < 0.01f)
                     {
                         __instance.NetworkcurrentChakramRadius = 0.01f;
@@ -789,6 +889,27 @@ namespace SPMod.MonsterAI
                     StarSephiriaMod.LogError($"[Unit_LibraryGuard][FireBallAnimation]出现错误{ex}");
                     return true;
                 }
+            }
+
+            [HarmonyPatch("SetAnimationTransition")]
+            [HarmonyPostfix]
+            static void SetAnimationTransition_Postfix(Unit_LibraryGuard __instance, List<FSMTransitionMetadata> __result)
+            {
+                if (Hard <= 0) return;
+
+                foreach (FSMTransitionMetadata Meta in __result)
+                {
+                    if (Meta.fromState == "SPIN_DASH" && Meta.toState == "SPIN_DASH_END")
+                    {
+                        // 环刃状态下保持旋转；BOSS 死亡时正常退出
+                        Meta.transitionCriteria = () =>
+                            __instance.currentState != Unit_LibraryGuard.EState.SpinDash &&
+                            (__instance.currentState != Unit_LibraryGuard.EState.Chakram || __instance.trueDiePhase > 0);
+                    }
+                }
+
+                __result.Add(new FSMTransitionMetadata("IDLE", "SPIN_DASH_START",
+                    () => __instance.currentState == Unit_LibraryGuard.EState.Chakram && __instance.trueDiePhase <= 0, activateOnEnd: false));
             }
         }
 
@@ -866,12 +987,12 @@ namespace SPMod.MonsterAI
                 return false;
             }
 
-            /// <summary>下一轮技能池：2 只在低难度出现，4 固定排在最后。</summary>
+            /// <summary>下一轮技能池。</summary>
             private static void RefillPatternQueue(List<int> patternQueue)
             {
                 patternQueue.Add(0);
                 patternQueue.Add(1);
-                if (Hard < 3) patternQueue.Add(2);
+                patternQueue.Add(2);
                 patternQueue.Add(3);
                 patternQueue.Add(4);
                 patternQueue.Add(5);
@@ -890,13 +1011,13 @@ namespace SPMod.MonsterAI
                 {
                     case 1:
                         {
-                            Vector2 Direction = Random.Range(0, 4) switch
+                            Vector2 Direction = (Random.Range(0, 4) switch
                             {
-                                0 => new Vector2(Random.Range(0.7f, 1f), Random.Range(0.7f, 1f)),
-                                1 => new Vector2(Random.Range(-1f, -0.7f), Random.Range(0.7f, 1f)),
-                                2 => new Vector2(Random.Range(-1f, -0.7f), Random.Range(-1f, -0.7f)),
-                                _ => new Vector2(Random.Range(0.7f, 1f), Random.Range(-1f, -0.7f)),
-                            };
+                                0 => new Vector2(1f, 1f),
+                                1 => new Vector2(-1f, 1f),
+                                2 => new Vector2(-1f, -1f),
+                                _ => new Vector2(1f, -1f),
+                            }).normalized;
                             unit.PatternSpinDash(Direction, __instance.CurrentTarget);
                             break;
                         }
@@ -911,20 +1032,7 @@ namespace SPMod.MonsterAI
                         break;
                     case 4:
                         {
-                            Vector3 Position = __instance.transform.position;
-                            for (int i = 0; i < 100; i++)
-                            {
-                                Position = __instance.CurrentTarget.transform.position + (Vector3)Random.insideUnitCircle.normalized * 3f;
-                                if (Physics2D.OverlapBox(Position, new Vector2(2.5f, 2f), 0f) == null) break;
-                            }
-                            if (Hard >= 3)
-                            {
-                                if (__instance.Environment != null)
-                                    unit.PatternLaser(__instance.CurrentTarget, __instance.Environment.BossZoneCenter + (Vector3)Random.insideUnitCircle * 3f);
-                                else
-                                    unit.PatternLaser(__instance.CurrentTarget, __instance.transform.position);
-                                unit.NetworkcurrentState = unit.currentState = Unit_LibraryGuard.EState.Idle;
-                            }
+                            Vector3 Position = Vector3.Lerp(__instance.CurrentTarget.transform.position, __instance.Environment.BossZoneCenter, 0.5f);
                             unit.PatternChakram(Position);
                             break;
                         }

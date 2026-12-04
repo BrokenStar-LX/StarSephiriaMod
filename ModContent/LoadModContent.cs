@@ -1398,6 +1398,7 @@ namespace SPMod.ModContent
             }); //神秘盒子
 
         public static ModItem MysteryBox_Random = new ModItem("MysteryBox_Random", EItemRarity.Uncommon)
+            .SetCannotBeReward()
             .CustomCreateCharm([], Action =>
             {
                 Action.activeType = EItemActiveType.Hidden;

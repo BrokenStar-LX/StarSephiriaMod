@@ -131,6 +131,8 @@ namespace SPMod
             ToolBoxEvents.OnElectricDebuffAttack += WeaponPatch.OnElectricDebuffAttack;
             ToolBoxEvents.OnBossDefeated -= UnitAvatar_Patches.OnBossDefeated;
             ToolBoxEvents.OnBossDefeated += UnitAvatar_Patches.OnBossDefeated;
+            ToolBoxEvents.OnBossBattleStart -= UnitAvatar_Patches.OnBossBattleStart;
+            ToolBoxEvents.OnBossBattleStart += UnitAvatar_Patches.OnBossBattleStart;
 
             // 受伤/防御/招架/闪避由工具库统一检测，SPMod 只订阅并注册自己的自定义类型。
             // OnPlayerHit 处理玩家受击逻辑；OnHit 只处理任意 UnitAvatar 的闪避反击。
@@ -174,6 +176,7 @@ namespace SPMod
             ToolBoxEvents.OnSkillCreatedServerside -= OnSkillCreatedServerside;
             ToolBoxEvents.OnElectricDebuffAttack -= WeaponPatch.OnElectricDebuffAttack;
             ToolBoxEvents.OnBossDefeated -= StarSephiriaPatches.UnitAvatar_Patches.OnBossDefeated;
+            ToolBoxEvents.OnBossBattleStart -= StarSephiriaPatches.UnitAvatar_Patches.OnBossBattleStart;
             CombatEvents.OnPlayerHit -= StarSephiriaPatches.UnitAvatar_Patches.OnPlayerHit;
             CombatEvents.OnHit -= StarSephiriaPatches.UnitAvatar_Patches.OnCombatHit;
             CombatEvents.UnregisterCustomHitType(SpModHitTypes.SpecialEvade);
@@ -207,6 +210,7 @@ namespace SPMod
             CostumeSkinKey.Clear();
             Projectile.Clear();
             DPSData.Clear();
+            StarSephiriaPatches.ClearNoHit();
             Otter3_AddCrit.Clear();
             BrownRabbit2Hit.Clear();
             StarTwinkle_AddDamage.Clear();
@@ -1922,12 +1926,13 @@ namespace SPMod
                 Result += 10;
             }
 
-            if (ID.EqualsAny(TextFile.FlameSwordCooldown))
+            if (Player.IsModWeaponUseNet(WeaponIDs.SolisIubar))
             {
-                // 索利斯·尤巴尔：攻速越高，太阳剑冷却越短。
-                if (Player.IsModWeaponUseNet(WeaponIDs.SolisIubar))
+                if (ID.EqualsAny(TextFile.FlameSwordCooldown))
+                {
                     Result += Player.GetCustomStatUnsafe(TextFile.AttackSpeed);
-            }//太阳剑冷却
+                }//太阳剑冷却
+            }//索利斯尤巴尔
 
             if (ID.EqualsAny(TextFile.AllDamageBonus))
             {
@@ -2632,19 +2637,23 @@ namespace SPMod
 
             if (ModConfig.ExtremeSimulation)
             {
-                if (ID.EqualsAny(TextFile.ExtraItemChoices))
-                {
-                    Result += 5;
-                }
                 if (ID.EqualsAny(TextFile.FreeItemReroll))
                 {
-                    Result += 10;
+                    Result += 99999;
                 }
             }//极限模拟战
 
             if (ModConfig.Instance.EnableWeaponModifier && ID.EqualsAny(TextFile.FixedAttackSpeed) && Result != 0)
             {
                 Result += 100 + Player.GetCustomStatUnsafe(TextFile.AttackSpeed);
+            }
+
+            if (ModConfig.HardMode >= 4)
+            {
+                if(ID.EqualsAny(TextFile.ShieldGain))
+                {
+                    Result -= 20;
+                }
             }
 
             if (ID.EqualsAny(TextFile.RiPostElaser))

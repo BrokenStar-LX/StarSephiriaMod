@@ -11,8 +11,11 @@ namespace SPMod.ModContent
         public override Loc.KeywordValue[] BuildKeywords(UnitAvatar avatar, int level, int virtualLevelOffset, bool showAllLevel, bool ignoreAvatarStatus)
         {
             string text = Chance + "%";
+            string text2 = "<tag=IceDamage>";
+            if (avatar.GetCustomStatUnsafe(TextFile.FrostRelicFlame) > 0) text2 = "<tag=FireDamage>";
             List<Loc.KeywordValue> LocKey = base.BuildKeywords(avatar, level, virtualLevelOffset, showAllLevel, ignoreAvatarStatus).ToList();
             LocKey.Add(new Loc.KeywordValue("Chance", text.ToString(), Color.yellow));
+            LocKey.Add(new Loc.KeywordValue("DamageType", text2.ToString(), Color.white));
             return LocKey.ToArray();
         }
         protected override void OnEnabledEffect()

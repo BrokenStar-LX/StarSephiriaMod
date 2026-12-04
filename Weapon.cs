@@ -3944,7 +3944,7 @@ namespace SPMod
                     LogInfoWeapon($"[NewWeaponFireData_Bullet]被调用 ID:{TName} 攻击倍率:{__instance.damageMultiplier} 攻击伤害:{damage}");
                 if (ModConfig.Instance.EnableWeaponModifier)
                 {
-                    if (owner.Leader.IsModWeapon(KalimsForm))
+                    if (owner.Leader != null && owner.Leader.IsModWeapon(KalimsForm))
                     {
                         if (TName.StartsWith("FireBullet_JellyFish"))
                         {
@@ -4176,7 +4176,6 @@ namespace SPMod
                                 }
                                 if (MagicList.Count > 0 && XRA9Effect.TryGetValue(owner, out int Stack) && Stack > 0)
                                 {
-                                    float Mult = damage / owner.GetCustomStatUnsafe(TextFile.PhysicalDamage);
                                     for (int i = 0; i < Stack; i++)
                                     {
                                         int idx = UnityEngine.Random.Range(0, MagicList.Count);

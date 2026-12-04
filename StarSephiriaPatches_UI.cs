@@ -1052,5 +1052,162 @@ namespace SPMod
                     Button.interactable = true;
             }
         }
+
+        [HarmonyPatch(typeof(UI_SephiriteRewardPanel))]
+        public static class UI_SephiriteRewardPanel_Patch
+        {
+            private const int CommonColumn = 0;
+            private const int UncommonColumn = 1;
+            private const int RareColumn = 2;
+            private const int LegendColumn = 3;
+            private const int TabletColumn = 4;
+            private const int ExtraColumn = 5;
+            private const int TotalColumns = ExtraColumn + 1;
+            private const int RowsPerColumn = ExtremeRewardColumnCount; // 每列 6 个
+            // 网格尺寸调参：整体缩放、横/纵额外间距。
+            // 位置锚点固定：稀有列（第 3 列）中线对齐原环中心 X，第 3/4 行中点对齐原环中心 Y。
+            private const float GridScale = 0.8f;
+            private const float GridGapX = 22f;
+            private const float GridGapY = 12f;
+
+            private static readonly FieldInfo RewardElementsField = AccessTools.Field(typeof(UI_SephiriteRewardPanel), "rewardElements");
+            private static readonly FieldInfo OpenedAvatarField = AccessTools.Field(typeof(UI_SephiriteRewardPanel), "openedAvatar");
+
+            /// <summary>
+            /// 极限模拟战布局：
+            /// - 普通类型：品质 4 列 + 石板 1 列 + 角色追加列；
+            /// - 固定神器（CHARM）：品质 4 列 + 角色追加列，无石板列；
+            /// - 固定石板（TABLET/TABLET_BOSS）：石板品质 4 列 + 角色追加列，无单独石板列；
+            ///   被根之退（WEAKBOSSTABLET）限制时只显示对应品质一列。
+            /// </summary>
+            [HarmonyPatch("AlignIcon")]
+            [HarmonyPostfix]
+            static void AlignIcon_Postfix(UI_SephiriteRewardPanel __instance)
+            {
+                if (!ModConfig.ExtremeSimulation) return;
+                if (__instance == null || __instance.sephirite == null) return;
+                if (__instance.rewardCenterPosition == null || __instance.rewardZone == null) return;
+                if (RewardElementsField == null) return;
+                if (RewardElementsField.GetValue(__instance) is not List<UI_SephiriteRewardElement> Elements || Elements.Count == 0) return;
+
+                PlayerAvatar? Avatar = OpenedAvatarField?.GetValue(__instance) as PlayerAvatar;
+                Sephirite.Type SephType = __instance.sephirite.type;
+                ExtremeRewardPlan Plan = new(SephType);
+
+                bool CostumeExtra = false;
+                if (Avatar != null)
+                {
+                    if (!Plan.FixedTablet)
+                        CostumeExtra = ModTools.CostumeSkinUse(Avatar.Name, "Squirrel_3", false);
+                    if (!CostumeExtra && SephType == Sephirite.Type.NORMAL)
+                        CostumeExtra = ModTools.CostumeSkinUse(Avatar.Name, "Crocodile_2", false);
+                }
+
+                // 角色追加项固定由生成后置追加在最后，最多 1 个。
+                int ExtraCount = CostumeExtra ? 1 : 0;
+                ExtraCount = Mathf.Min(ExtraCount, Elements.Count);
+                int BaseCount = Elements.Count - ExtraCount;
+
+                Vector2 IconSize = new(64f, 64f);
+                if (__instance.rewardPrefab != null && __instance.rewardPrefab.rectTransform != null)
+                {
+                    Vector2 PrefabSize = __instance.rewardPrefab.rectTransform.sizeDelta;
+                    if (PrefabSize.x > 0f && PrefabSize.y > 0f) IconSize = PrefabSize;
+                }
+
+                float StepX = IconSize.x * GridScale + GridGapX;
+                float StepY = IconSize.y * GridScale + GridGapY;
+
+                // 不再按 rewardZone 宽/高压缩间距，否则调大 GridGapX/Y 也会被 clamp 吃掉。
+                // 只保留底部“别压到重抽按钮”的限制。
+                RectTransform? RerollRect = __instance.rerollButtonGroup != null
+                    ? __instance.rerollButtonGroup.transform as RectTransform
+                    : null;
+                if (RerollRect != null)
+                {
+                    float CenterY = __instance.rewardCenterPosition.position.y;
+                    float RerollTopY = RerollRect.TransformPoint(new Vector3(0f, RerollRect.rect.yMax, 0f)).y;
+                    float IconHalf = IconSize.y * GridScale * 0.5f;
+                    float Available = CenterY - RerollTopY - IconHalf - 16f;
+                    if (Available > 0f)
+                        StepY = Mathf.Min(StepY, Available * 2f / (RowsPerColumn - 1));
+                }
+
+                StepX = Mathf.Max(StepX, IconSize.x * GridScale * 0.5f);
+                StepY = Mathf.Max(StepY, IconSize.y * GridScale * 0.5f);
+
+                Vector3 ElementScale = new(GridScale, GridScale, 1f);
+                foreach (UI_SephiriteRewardElement Element in Elements)
+                    Element.rectTransform.localScale = ElementScale;
+
+                // 稀有列是第 3 列（下标 2），把它放在环中心 X；6 行以环中心 Y 对称，
+                // 即第 3/4 行的中点正好落在环中心 Y。
+                Vector2 Center = __instance.rewardCenterPosition.anchoredPosition;
+                int[] ColumnOffsets = new int[TotalColumns];
+                for (int Column = 0; Column < TotalColumns; Column++)
+                    ColumnOffsets[Column] = GetColumnOffset(Column, Plan);
+
+                int[] ColumnRows = new int[TotalColumns];
+                for (int i = 0; i < Elements.Count; i++)
+                {
+                    int Column = i >= BaseCount
+                        ? ExtraColumn
+                        : GetRewardColumn(ItemDatabase.FindItemById(Elements[i].reward.entityID), Plan);
+                    Column = Mathf.Clamp(Column, 0, ExtraColumn);
+
+                    int Row = ColumnRows[Column]++;
+                    if (Row >= RowsPerColumn) Row = RowsPerColumn - 1;
+
+                    float X = ColumnOffsets[Column] * StepX;
+                    float Y = ((RowsPerColumn - 1) * 0.5f - Row) * StepY;
+                    Elements[i].rectTransform.anchoredPosition = Center + new Vector2(X, Y);
+                }
+            }
+
+            /// <summary>
+            /// 决定物品列：品质 0-3；固定石板类型把石板按品质放 0-3；
+            /// 普通类型石板放第 4 列；角色追加项放第 5 列。
+            /// </summary>
+            private static int GetRewardColumn(ItemEntity? Item, ExtremeRewardPlan Plan)
+            {
+                if (Item == null) return RareColumn;
+                int RarityColumn = Item.rarity switch
+                {
+                    EItemRarity.Common => CommonColumn,
+                    EItemRarity.Uncommon => UncommonColumn,
+                    EItemRarity.Rare => RareColumn,
+                    EItemRarity.Legend => LegendColumn,
+                    EItemRarity.Eternal => LegendColumn,
+                    _ => CommonColumn
+                };
+
+                if (Item.type == EItemType.StoneTablet)
+                    return Plan.FixedTablet ? RarityColumn : TabletColumn;
+                if (Item.type == EItemType.Charm)
+                    return RarityColumn;
+                return Plan.ShowTabletColumn ? TabletColumn : RareColumn;
+            }
+
+            /// <summary>
+            /// 列的水平偏移（单位 = 列间距）：稀有列固定 0；
+            /// 石板列 +2；追加列在普通类型 +3，其余 +2；根之退限制单列时居中。
+            /// </summary>
+            private static int GetColumnOffset(int Column, ExtremeRewardPlan Plan)
+            {
+                if (Column == ExtraColumn)
+                    return Plan.ShowTabletColumn ? 3 : (Plan.RestrictedTablet != null ? 1 : 2);
+                if (Plan.RestrictedTablet != null && Column <= LegendColumn)
+                    return 0;
+                return Column switch
+                {
+                    CommonColumn => -2,
+                    UncommonColumn => -1,
+                    RareColumn => 0,
+                    LegendColumn => 1,
+                    TabletColumn => 2,
+                    _ => 0
+                };
+            }
+        }
     }
 }
