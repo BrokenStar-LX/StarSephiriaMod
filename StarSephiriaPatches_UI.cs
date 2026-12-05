@@ -1209,5 +1209,31 @@ namespace SPMod
                 };
             }
         }
+
+        [HarmonyPatch(typeof(UI_PlayerEffectHUD))]
+        public static class UI_PlayerEffectHUD_SwiftRegret_Patch
+        {
+            private static UnitAvatar? GetPlayer(UI_PlayerEffectHUD Instance)
+                => Traverse.Create(Instance).Field("playerAvatar").GetValue<UnitAvatar>();
+
+            [HarmonyPatch("OnEffectHUDSetValue")]
+            [HarmonyPostfix]
+            static void OnEffectHUDSetValue_Postfix(UI_PlayerEffectHUD __instance, string name, string value)
+            {
+                if (name != "SwiftRegretCombo") return;
+                UnitAvatar? Player = GetPlayer(__instance);
+                if (Player != null && int.TryParse(value, out int Stack))
+                    WeaponPatch.SwiftRegretComboClient[Player] = Stack;
+            }
+
+            [HarmonyPatch("OnEffectHUDDestroyed")]
+            [HarmonyPostfix]
+            static void OnEffectHUDDestroyed_Postfix(UI_PlayerEffectHUD __instance, string name)
+            {
+                if (name != "SwiftRegretCombo") return;
+                UnitAvatar? Player = GetPlayer(__instance);
+                if (Player != null) WeaponPatch.SwiftRegretComboClient.Remove(Player);
+            }
+        }
     }
 }

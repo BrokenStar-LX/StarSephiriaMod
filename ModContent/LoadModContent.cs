@@ -56,7 +56,7 @@ namespace SPMod.ModContent
             { "Guard", Tools.SetStatInfo("FINAL_DAMAGE/12=Positive", "DEFENSE/12=Positive") },//警卫
             { "Elementalist", Tools.SetStatInfo("HIGHEST_ELEMENTAL_DAMAGE/8=Positive") },//元素师
             { "Assassin", Tools.SetStatInfo("PHYSICAL_DAMAGE/6=Positive", "CRITICAL_DAMAGE_RATE/24=Positive") },//刺客
-            { "Duelist", Tools.SetStatInfo("ATTACK_SPEED/30=Positive", "WEAPON_RANGE/20=Positive") },//决斗家
+            { "Duelist", Tools.SetStatInfo("ATTACK_SPEED/20=Positive", "MELEE_DAMAGE/15=Positive") },//决斗家
             { "Rogue", Tools.SetStatInfo("PHYSICAL_DAMAGE/10=Positive", "EVASION/1000=Positive") },//盗贼
             { "Scholar", Tools.SetStatInfo("MAGIC_DAMAGE_BONUS/10=Positive", "MAGIC_CRITICAL_DAMAGE_RATE/30=Positive") },//学者
             { "IntelligenceAgent", Tools.SetStatInfo("DASH_COUNT/2=Positive", "DASH_ATTACK_DAMAGE/40=Positive") },//情报员
@@ -292,6 +292,7 @@ namespace SPMod.ModContent
             new ModEffectHUD("Natural", false, true),
             new ModEffectHUD("Shield", true, true),
             new ModEffectHUD("FamedSwordMuramasa", false, true),
+            new ModEffectHUD("Combo", true, true),
         ];
         //模组减益列表
         public static List<ModCharacterDebuff> ModDeBuffData =

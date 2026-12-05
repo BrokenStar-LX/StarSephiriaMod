@@ -7,6 +7,20 @@
     <BaseOutputPath>D:\DLL文件\赛菲模组\SPMod\bin</BaseOutputPath>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <WorkshopModDir Condition="'$(WorkshopModDir)' == ''">D:\SteamLibrary\steamapps\common\Sephiria\WorkshopLocal\SPMod</WorkshopModDir>
+  </PropertyGroup>
+
+  <!-- Release 编译成功后自动部署到工坊模组目录。Debug 不会覆盖。 -->
+  <Target Name="DeployToWorkshop" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <LocalizationFiles Include="$(MSBuildProjectDirectory)\Localization\*.json" />
+    </ItemGroup>
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(WorkshopModDir)" />
+    <Copy SourceFiles="@(LocalizationFiles)" DestinationFolder="$(WorkshopModDir)\Localization" SkipUnchangedFiles="true" />
+    <Message Text="已部署 $(TargetFileName) 和 Localization 到 $(WorkshopModDir)" Importance="high" />
+  </Target>
+
   <ItemGroup>
     <!-- 原版模组本地化加载方式：metadata 里声明 localization 模块，文件夹随包发布。 -->
     <None Update="Localization\*.json" CopyToOutputDirectory="PreserveNewest" />
@@ -159,6 +173,7 @@
     <None Remove="Sprites\ModEffectHUD_SpearofZeus.png" />
     <None Remove="Sprites\ModEffectHUD_ThunderBeast.png" />
     <None Remove="Sprites\ModEffectHUD_FamedSwordMuramasa.png" />
+    <None Remove="Sprites\ModEffectHUD_Combo.png" />
     <None Remove="Sprites\Negotiator.png" />
     <None Remove="Sprites\Paladin.png" />
     <None Remove="Sprites\Priest.png" />
@@ -325,6 +340,7 @@
     <EmbeddedResource Include="Sprites\ModEffectHUD_Natural.png" />
     <EmbeddedResource Include="Sprites\ModEffectHUD_Shield.png" />
     <EmbeddedResource Include="Sprites\ModEffectHUD_FamedSwordMuramasa.png" />
+    <EmbeddedResource Include="Sprites\ModEffectHUD_Combo.png" />
     <EmbeddedResource Include="Sprites\EffectFx\**\*.png" />
     <EmbeddedResource Include="Sprites\UnitAvatar\**\*.png" />
     <EmbeddedResource Include="Sprites\Bullet\**\*.png" />

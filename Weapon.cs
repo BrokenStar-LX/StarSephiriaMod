@@ -42,6 +42,11 @@ namespace SPMod
         public static Dictionary<UnitAvatar, int> RuadhsleaSpearBuff = [];
         public static Dictionary<UnitAvatar, Timer> RuadhsleaSpearTime = [];
         public static Dictionary<UnitAvatar, int> WeightOfTheSeaBuff = [];
+        public static Dictionary<UnitAvatar, int> SwiftRegretCombo = [];
+        public static Dictionary<UnitAvatar, int> SwiftRegretComboClient = [];
+        public static Dictionary<ProjectileBase, UnitAvatar> SwiftRegretComboAttacks = [];
+        public static HashSet<ProjectileBase> SwiftRegretComboHit = [];
+        public static HashSet<UnitAvatar> SwiftRegretWaitArmed = [];
         public static Dictionary<UnitAvatar, bool> BlazingHelbanusSpeed = [];
         public static Dictionary<UnitAvatar, int> YuisShortDaggerMagic = [];
         public static Dictionary<UnitAvatar, float> YuisShortDaggerTime = [];
@@ -112,6 +117,24 @@ namespace SPMod
             }
         }
 
+        public const int SwiftRegretComboMax = 6;
+        public static void AddSwiftRegretCombo(UnitAvatar Player, int Amount = 1)
+        {
+            if (Player == null || !NetworkServer.active) return;
+            int Stack = Math.Min(SwiftRegretComboMax, SwiftRegretCombo.GetValueOrDefault(Player) + Amount);
+            bool First = !SwiftRegretCombo.ContainsKey(Player);
+            SwiftRegretCombo[Player] = Stack;
+            if (First) Player.CreateEffectHUD("Combo", "SwiftRegretCombo");
+            Player.SetEffectHUDValue("SwiftRegretCombo", Stack.ToString());
+        }
+        public static void ResetSwiftRegretCombo(UnitAvatar Player)
+        {
+            if (Player == null || !NetworkServer.active) return;
+            SwiftRegretCombo.Remove(Player);
+            SwiftRegretWaitArmed.Remove(Player);
+            Player.DestroyEffectHUD("SwiftRegretCombo");
+        }
+
         [HarmonyPatch(typeof(WeaponControllerSimple))]
         public static class WeaponControllerSimple_Patches
         {
@@ -144,12 +167,76 @@ namespace SPMod
                 return false;
             }
 
+            [HarmonyPatch("SetAnimationTrigger")]
+            [HarmonyPrefix]
+            static bool SetAnimationTrigger_SwiftRegretFinal_Prefix(WeaponControllerSimple __instance, int hash)
+            {
+                if (__instance == null || __instance.unitAvatar == null || __instance.currentWeapon == null) return true;
+                if (hash != AnimHashContainer.Instance.AttackHash) return true;
+                if (!__instance.isServer) return true;
+                if (__instance.currentWeapon.entityId != SwiftRegret) return true;
+                UnitAvatar Player = __instance.unitAvatar;
+                int Stack = SwiftRegretCombo.GetValueOrDefault(Player);
+                if (Stack <= 0) Stack = SwiftRegretComboClient.GetValueOrDefault(Player);
+                if (Stack <= 0 || !Player.IsModWeapon(SwiftRegret)) return true;
+                // 不直接 Play 攻击状态：先进 WaitForAttack3Triple，让正常 Attack trigger
+                // 走状态机自己的转移，最终到 Attack3_TripleFinal。
+                const string WaitState = "GreatSword_New_WaitForAttack3Triple";
+                if (!SwiftRegretWaitArmed.Contains(Player))
+                {
+                    SwiftRegretWaitArmed.Add(Player);
+                    if (__instance.animator != null)
+                        __instance.animator.Play(WaitState, __instance.currentWeapon.animatorLayer, 0f);
+                    __instance.SendAnimationPlayInfo(WaitState);
+                }
+                return true;
+            }
+
+            [HarmonyPatch("AllowInputBuffer")]
+            [HarmonyPrefix]
+            static bool AllowInputBuffer_SwiftRegret_Prefix(WeaponControllerSimple __instance, string bufferName)
+            {
+                if (bufferName != "ATTACK") return true;
+                if (__instance == null || __instance.unitAvatar == null || __instance.currentWeapon == null) return true;
+                if (__instance.currentWeapon.entityId != SwiftRegret) return true;
+                UnitAvatar Player = __instance.unitAvatar;
+                int Stack = SwiftRegretCombo.GetValueOrDefault(Player);
+                if (Stack <= 0) Stack = SwiftRegretComboClient.GetValueOrDefault(Player);
+                return Stack <= 0;
+            }
+
+            [HarmonyPatch("UserCode_RpcPlayAnimation__String")]
+            [HarmonyPostfix]
+            static void RpcPlayAnimation_WaitState_Postfix(WeaponControllerSimple __instance, string clipName)
+            {
+                if (clipName != "GreatSword_New_WaitForAttack3Triple") return;
+                if (__instance == null || __instance.currentWeapon == null || __instance.animator == null) return;
+                __instance.animator.Play(clipName, __instance.currentWeapon.animatorLayer, 0f);
+            }
+
             [HarmonyPatch("EquipWeapon")]
             [HarmonyPostfix]
             static void EquipWeapon_Postfix(WeaponControllerSimple __instance, bool fromTownObject, int weaponID, bool showFx = false)
             {
                 if (__instance.unitAvatar && ModConfig.Instance.EnableWeaponModifier)
                     WeaponType[__instance.unitAvatar.Name] = weaponID;
+                if (NetworkServer.active && __instance.unitAvatar != null)
+                    ResetSwiftRegretCombo(__instance.unitAvatar);
+            }
+
+            [HarmonyPatch("CreateBasicAttackSwing")]
+            [HarmonyPrefix]
+            static void CreateBasicAttackSwing_Prefix(WeaponControllerSimple __instance, ref int idx)
+            {
+                if (__instance == null || __instance.unitAvatar == null || __instance.currentWeapon == null) return;
+                if (__instance.currentWeapon.entityId != SwiftRegret) return;
+                UnitAvatar Player = __instance.unitAvatar;
+                SwiftRegretWaitArmed.Remove(Player);
+                int Stack = SwiftRegretCombo.GetValueOrDefault(Player);
+                if (Stack <= 0) Stack = SwiftRegretComboClient.GetValueOrDefault(Player);
+                if (!Player.IsModWeapon(SwiftRegret)) return;
+                if (Stack > 0)
+                    idx = __instance.currentWeapon.finalComboIdx;
             }
 
             [HarmonyPatch("BeginSpecialAttackAnimation")]
@@ -209,6 +296,18 @@ namespace SPMod
             {
                 if (__instance.unitAvatar != null)
                     __instance.unitAvatar.RequestCustomSpriteAnimation("GreatSwordSwing_Stop");
+            }
+        }
+
+        [HarmonyPatch(typeof(WeaponSimple_GreatSword))]
+        public static class WeaponSimple_GreatSword_SwiftRegret_Patch
+        {
+            [HarmonyPatch("AttackButtonUp")]
+            [HarmonyPostfix]
+            static void AttackButtonUp_Postfix(WeaponSimple_GreatSword __instance)
+            {
+                if (__instance != null && __instance.Networkowner != null && __instance.Networkowner.unitAvatar != null)
+                    SwiftRegretWaitArmed.Remove(__instance.Networkowner.unitAvatar);
             }
         }
 
@@ -409,11 +508,33 @@ namespace SPMod
                         projectile.forceFinalCombo = true;
                     }
                 }//散落眷恋
-                if (Player.IsModWeapon(SwiftRegret, ExplosiveDevice))
+                if (Player.IsModWeapon(ExplosiveDevice))
                 {
                     idx = __instance.finalComboIdx;
                     projectile.forceFinalCombo = true;
-                }//短暂自责 爆炸装置
+                }//爆炸装置
+                if (Player.IsModWeapon(SwiftRegret))
+                {
+                    int Stack = SwiftRegretCombo.GetValueOrDefault(Player);
+                    if (Stack > 0)
+                    {
+                        idx = __instance.finalComboIdx;
+                        projectile.forceFinalCombo = true;
+                        projectile.defaultDamageRatio *= 1f + 0.05f * Stack;
+                        SwiftRegretComboAttacks[projectile] = Player;
+                    }
+                    if ((idx == __instance.finalComboIdx || projectile.forceFinalCombo) && projectile is MeleeCollision Melee)
+                    {
+                        Melee.AddAttackEvent((victim, damage, proj) =>
+                        {
+                            if (proj == null || !SwiftRegretComboHit.Add(proj)) return;
+                            UnitAvatar Owner = SwiftRegretComboAttacks.TryGetValue(proj, out var SavedOwner) ? SavedOwner : Player;
+                            SwiftRegretComboAttacks.Remove(proj);
+                            if (Owner != null && Owner.IsModWeapon(SwiftRegret))
+                                AddSwiftRegretCombo(Owner);
+                        });
+                    }
+                }//短暂自责
                 if (Player.IsModWeapon(BoneGearblade, CreakingSpine, BloodlettingGearblade))
                 {
                     if (idx == 2 || idx == 4)
@@ -3381,6 +3502,23 @@ namespace SPMod
                     {
                         weaponSimple_Katana.attackMoveSet = 0;
                         weaponSimple_Katana.NetworkisBladeSheathed = false;
+                    }
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(WeaponAddonGreatsword_TripleCombo))]
+        public static class WeaponAddonGreatsword_TripleCombo_Patches
+        {
+            [HarmonyPatch("OnEnableAddon")]
+            [HarmonyPostfix]
+            static void OnEnableAddon_Postfix(WeaponAddonGreatsword_TripleCombo __instance)
+            {
+                if (ModConfig.Instance.EnableWeaponModifier)
+                {
+                    if (__instance.parent is WeaponSimple_GreatSword weaponSimple_GreatSword)
+                    {
+                        weaponSimple_GreatSword.tripleCombo = false;
                     }
                 }
             }

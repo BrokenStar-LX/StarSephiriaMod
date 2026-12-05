@@ -342,7 +342,6 @@ namespace SPMod
             }
         }
 
-
         private void ModifyExpTable()
         {
             try
@@ -1482,7 +1481,12 @@ namespace SPMod
                     item.cannotBeReward = false;
                     item.activeType = EItemActiveType.Default;
                 }); // 红蘑菇
-                //效果更改
+                    //效果更改
+                ItemDatabase.Modify(1008, item =>
+                {
+                    Charm_IncreaseMeleeAttackRange Effect = item.resourcePrefab.GetComponent<Charm_IncreaseMeleeAttackRange>();
+                    Effect.maxLevel = 2;
+                }); // 乐谱：风
                 ItemDatabase.Modify(1016, item =>
                 {
                     Charm_Reddew Effect = item.resourcePrefab.GetComponent<Charm_Reddew>();
@@ -1762,11 +1766,6 @@ namespace SPMod
                             MiracleStatus.statInfo = entry.Value.ToArray();
                     });
                 }
-                MiracleDatabase.Modify("Electromancer", modifier =>
-                {
-                    if (modifier is Miracle_StatusInstance MiracleStatus)
-                        MiracleStatus.miracleImage = Tools.LoadModSprite($"Miracle_Engineer");
-                });
                 MiracleDatabase.Modify("Elementalist", modifier =>
                 {
                     if (modifier is Miracle_StatusInstance MiracleStatus)
@@ -1842,6 +1841,21 @@ namespace SPMod
             }
             if (ModConfig.Instance.ModifyPassive)
             {
+                PassiveDatabase.Modify(5, modifier =>
+                {
+                    if (modifier.lv10PerkPrefab.TryGetComponent<PassiveObjectMetadata>(out var Data))
+                    {
+                        Data.effectString = new LocalizedString("ModPassive_WeaponRange");
+                    }
+                    if (modifier.lv10PerkPrefab.TryGetComponent<PassiveObject_StatusInstance>(out var Status))
+                    {
+                        Status.stats = [Status.stats[0], "WEAPON_RANGE/20"];
+                    }
+                    if (modifier.lv20PerkPrefab.TryGetComponent<PassiveObject_StatusInstance>(out var Status2))
+                    {
+                        Status2.stats = [Status2.stats[0], "FINAL_WEAPONDAMAGE/25"];
+                    }
+                });//迅捷(攻速)
                 PassiveDatabase.Modify(7, modifier =>
                 {
                     if (modifier.lv20PerkPrefab.TryGetComponent<PassiveObjectMetadata>(out var Data))
@@ -2964,7 +2978,7 @@ namespace SPMod
                 }
                 case "WhiteRabbit_3":
                 {
-                    Stats = ["FINAL_WEAPONDAMAGE/8"];
+                    Stats = ["FINAL_WEAPONDAMAGE/10"];
                     break;
                 }
                 case "RedHolyRabbit_2":

@@ -415,7 +415,5 @@ namespace SPMod
                 }
             }
         }
-
-
     }
 }

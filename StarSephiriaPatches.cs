@@ -2803,6 +2803,20 @@ namespace SPMod
                     StarSephiriaMod.LogInfoProjectile($"近战生成: {prefabName}, 伤害：{damage}, 来源：{owner?.name}");
                 }
             }
+
+            [HarmonyPatch("OnDespawn")]
+            [HarmonyPrefix]
+            static void OnDespawn_Prefix(MeleeCollision __instance)
+            {
+                if (__instance == null) return;
+                WeaponPatch.SwiftRegretComboHit.Remove(__instance);
+                if (WeaponPatch.SwiftRegretComboAttacks.TryGetValue(__instance, out var Player))
+                {
+                    WeaponPatch.SwiftRegretComboAttacks.Remove(__instance);
+                    if (__instance.HitCount == 0)
+                        WeaponPatch.ResetSwiftRegretCombo(Player);
+                }
+            }
         }
 
         [HarmonyPatch(typeof(ScreenFader))]

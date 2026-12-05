@@ -15,7 +15,7 @@ namespace SPMod.ModContent
             return
             [
                 new("AttackSpeed", $"+{6 * Level}%", GetPositiveColor(virtualLevelOffset)),
-                new("WeaponRange", $"+{3 * Level}%", GetPositiveColor(virtualLevelOffset)),
+                new("WeaponRange", $"+{1 + 3 * Level}%", GetPositiveColor(virtualLevelOffset)),
             ];
         }
         protected override void OnEnabledEffect()
@@ -67,7 +67,7 @@ namespace SPMod.ModContent
                     EffectInstance = StatusDatabase.CreateStatusEntity("ATTACK_SPEED", Add * Count * 6);
                     EffectInstance.SetTarget(NetworkAvatar);
                     EffectInstance.ApplyStatus(true);
-                    EffectInstance2 = StatusDatabase.CreateStatusEntity("WEAPON_RANGE", Add * Count * 3);
+                    EffectInstance2 = StatusDatabase.CreateStatusEntity("WEAPON_RANGE", Add * (1 + Count * 3));
                     EffectInstance2.SetTarget(NetworkAvatar);
                     EffectInstance2.ApplyStatus(true);
                 }
